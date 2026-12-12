@@ -192,11 +192,11 @@ const lead = (mode: Team["mode"]): LeadSession => ({
 
 const shim = (terminalId: string, command: string, input: unknown = {}) => handleShim({ command, input, terminalId, workspaceId: "w", userDataPath: null, cwd: root });
 
-function factoryApi(runStore = store) {
+function factoryApi(runStore = store, adapter: OrcaAdapter = fake) {
   const dir = join(root, ".data");
   const workItems = new WorkItems(dir);
   const eventLog = new EventLog(dir);
-  const api = createApi({ adapter: fake, store: runStore, workItems, eventLog, intake, settings: async () => ({ directive: true, defaultTeam: "" }), problems: () => [] });
+  const api = createApi({ adapter, store: runStore, workItems, eventLog, intake, settings: async () => ({ directive: true, defaultTeam: "" }), problems: () => [] });
   return { api, workItems, eventLog };
 }
 
@@ -526,6 +526,38 @@ beforeEach(async () => {
   store = new Store(join(root, ".data"));
   await store.load();
   initCollaboration(fake, store, async (session) => ({ team: session.team, source: "the test team" }), "/plugins/conductor/bin/agent-team");
+});
+
+describe("openWorktree", () => {
+  it.each([
+    { id: "ws-review", found: true, refused: [], files: ["README.md"], result: { ok: true } },
+    { id: "ws-review", found: true, refused: ["README.md"], files: ["README.md", "package.json"], result: { ok: true } },
+    { id: undefined, found: true, refused: [], files: ["README.md"], result: { ok: true } },
+    { id: undefined, found: false, refused: [], files: [], result: { ok: false, error: "That checkout is not a workspace in Orca." } },
+    { id: "ws-review", found: true, refused: ["README.md", "package.json"], files: ["README.md", "package.json"],
+      result: { ok: false, error: "Host refused package.json." } },
+  ])("opens entry files $files with workspace $id (path found: $found)", async ({ id, found, refused, files, result }) => {
+    const workspaces: WorkspaceRow[] = [
+      { id: "ws-other", kind: "folder", name: "Other", project: "Other", projectId: "other", path: `${root}-other`, branch: null, hostId: "local" },
+    ];
+    if (found) workspaces.push({ id: "ws-review", kind: "folder", name: "Review", project: "Review", projectId: "review", path: root, branch: null, hostId: "local" });
+    const call = vi.fn(async (method: string, input: unknown) => {
+      if (method === "workspace.list") return { workspaces };
+      if (method !== "editor.open") throw new Error(`Unexpected host operation: ${method}`);
+      const { path } = input as { path: string };
+      if (refused.some((file) => file === path)) throw new Error(`Host refused ${path}.`);
+      return {};
+    });
+    const adapter = new OrcaAdapter({ ...worker, host: { ...worker.host, call: async <T,>(method: string, params?: unknown) => await call(method, params) as T } });
+    const { api } = factoryApi(store, adapter);
+    expect(OWNER_ACTION_NAMES).not.toContain("openWorktree");
+    expect(typeof api.openWorktree).toBe("function");
+    expect(await api.openWorktree({ workspaceId: id, path: root })).toEqual(result);
+    expect(call.mock.calls).toEqual([
+      ...(id ? [] : [["workspace.list", {}]]),
+      ...files.map((path) => ["editor.open", { workspaceId: "ws-review", path }]),
+    ]);
+  });
 });
 
 it("opens an existing canonical report link without changing either copy or the custom ignore file", async () => {
