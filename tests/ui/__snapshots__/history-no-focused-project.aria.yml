@@ -1,9 +1,16 @@
-- text: Conductor
-- button "Retry"
-- tablist:
-  - tab "Session"
-  - tab "Start"
-  - tab "Teams"
-  - tab "History" [selected]
-- checkbox "All projects"
-- text: All projects No project is focused. Focus a project or select All projects.
+- banner:
+  - heading "Conductor Software Factory" [level=1]
+  - button "Refresh"
+  - checkbox "All projects"
+  - text: All projects
+  - tablist "Factory sidebar":
+    - tab "Overview"
+    - tab "Inbox"
+    - tab "Approvals"
+    - tab "Runs"
+  - button "More"
+- main:
+  - region "History":
+    - button "Back"
+    - heading "History" [level=2]
+    - text: No project is focused. Focus a project or select All projects.

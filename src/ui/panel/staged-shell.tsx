@@ -6,6 +6,7 @@ import { Banner, Button, Empty, Icon, Spinner, TabBar } from "../kit";
 import { call, onChanged, orca } from "../orca";
 import { ArchiveTab } from "./archive";
 import { GrantBadge } from "./grant-badge";
+import { GrantRequestContext, GrantRequestList, useGrantRequests } from "./grant-card";
 import { HeaderBanner } from "./header-banner";
 import { useFactoryHeader } from "./header-state";
 import { OpenFactory } from "./open-factory";
@@ -21,6 +22,7 @@ const focusId = (state: AppState) => state.focused?.workspaceId ?? state.focused
 function useSidebarState() {
   const [snapshot, setSnapshot] = useState<{ state: AppState; allProjects: boolean; generation: number } | null>(null);
   const [generation, setGeneration] = useState(0);
+  const [changingScope, setChangingScope] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const current = useRef(0);
   const lease = useRef<AbortController | null>(null);
@@ -37,7 +39,10 @@ function useSidebarState() {
     resolved.current = null;
     setGeneration(request);
     setError(null);
-    if (allProjects !== undefined) scopeWrite.current = call("panelScope", { allProjects });
+    if (allProjects !== undefined) {
+      setChangingScope(true);
+      scopeWrite.current = call("panelScope", { allProjects });
+    }
     const write = scopeWrite.current;
     void Promise.all([call("state"), write ?? call("panelScope", {})])
       .then(([state, scoped]) => {
@@ -45,6 +50,7 @@ function useSidebarState() {
         resolved.current = request;
         stateRef.current = state;
         setSnapshot({ state, allProjects: scoped, generation: request });
+        setChangingScope(false);
       }, (reason: unknown) => {
         if (request === current.current) setError(message(reason));
       })
@@ -85,13 +91,15 @@ function useSidebarState() {
   const ready = snapshot?.generation === generation;
   const focused = ready ? snapshot.state.focused : null;
   const scope: PanelScope = { ready, allProjects: snapshot?.allProjects ?? false, projectId: focused?.projectId ?? null, workspacePath: focused?.path ?? null };
-  return { state: snapshot?.state ?? null, focused, scope, generation, error, refresh, resolveScope, lease: lease.current?.signal ?? null };
+  const globalHistory = snapshot?.allProjects === true && !changingScope;
+  return { state: snapshot?.state ?? null, focused, scope, globalHistory, error, refresh, resolveScope, lease: lease.current?.signal ?? null };
 }
 
 const PANEL_ID = "sidebar-panel";
 
 export function StagedSidebar() {
-  const { state, focused, scope, generation, error, refresh: refreshState, resolveScope, lease } = useSidebarState();
+  const { state, focused, scope, globalHistory, error, refresh: refreshState, resolveScope, lease } = useSidebarState();
+  const grants = useGrantRequests();
   const [epoch, setEpoch] = useState(0);
   const [tab, setTab] = useState<TabId>(DEFAULT_TAB);
   const [more, setMore] = useState<MoreId | null>(null);
@@ -114,6 +122,7 @@ export function StagedSidebar() {
   const consumeHint = useCallback((id: number) => setHint((old) => old?.id === id ? null : old), []);
   const header = useFactoryHeader(scope.projectId);
   const refresh = () => {
+    grants.refresh();
     if (scope.ready) {
       refreshState();
       reloadTeamFiles();
@@ -121,7 +130,7 @@ export function StagedSidebar() {
     } else resolveScope();
     setEpoch((value) => value + 1);
   };
-  if (preset) return <PresetEditor preset={preset} onClose={() => { setPreset(null); refresh(); }} />;
+  const editingPreset = preset !== null && more === "teams";
   const project = focused && [...new Set([focused.projectName, focused.name, focused.branch].filter(Boolean))].join(" · ");
   const Content = TABS[tab].component;
   const delivered = !more && hint?.target === tab ? hint : null;
@@ -140,7 +149,7 @@ export function StagedSidebar() {
                 <span className="tile" style={{ "--tone": "var(--primary)" } as CSSProperties}><Icon name="users" /></span>
                 <h1 className="h2">{t("sidebar.title")}</h1>
               </div>
-              <GrantBadge goTo={goTo} />
+              <GrantBadge visible={grants.requests.length > 0} goTo={goTo} />
               {scope.ready ? header.action : null}
               <Button icon="refresh" title={t("sidebar.refresh")} variant="ghost" size="sm" onClick={refresh} />
               <OpenFactory />
@@ -180,23 +189,30 @@ export function StagedSidebar() {
               <Banner tone="error"><strong>{t("app.problems")}</strong>{state.pluginReady.problems.map((problem) => <div key={problem}>{problem}</div>)}</Banner>
             ) : null}
           </header>
-          <main className="stack sidebar-body">
+          {preset && <div hidden={!editingPreset}>
+            <PresetEditor preset={preset} onClose={() => { setPreset(null); refresh(); }} />
+          </div>}
+          {!editingPreset && <main className="stack sidebar-body">
             {error ? <Banner tone="error" action={<Button size="sm" onClick={refresh}>{t("app.retry")}</Button>}>{t("app.error", { error })}</Banner> : null}
             {pending ? <div className="empty row" role="status"><Spinner />{t("app.loading")}</div> : null}
             {more ? <section className="stack" aria-labelledby="sidebar-more-title">
               <div className="row"><Button icon="left" size="sm" variant="ghost" onClick={() => { goTo(tab); moreButton.current?.focus(); }}>{t("sidebar.back")}</Button><h2 className="h2" id="sidebar-more-title">{t(`sidebar.tabs.${more}`)}</h2></div>
-              {state && scope.ready ? more === "teams" ? <TeamsTab state={state} refresh={refresh} onEditPreset={setPreset} />
-                : selector ? <ArchiveTab key={`${generation}:${epoch}`} projectId={"projectId" in selector ? selector.projectId : null} allProjects={"allProjects" in selector} />
-                  : <Empty icon="folder">{t("app.noFocusedProject")}</Empty> : null}
+              {more === "teams" ? state && scope.ready && <TeamsTab state={state} refresh={refresh} onEditPreset={setPreset} />
+                : globalHistory ? <ArchiveTab key={`all:${epoch}`} projectId={null} allProjects />
+                  : scope.ready && (selector && "projectId" in selector
+                    ? <ArchiveTab key={`project:${selector.projectId}:${epoch}`} projectId={selector.projectId} allProjects={false} />
+                    : <Empty icon="folder">{t("app.noFocusedProject")}</Empty>)}
             </section> : null}
             {state ? <div id={showingRuns ? PANEL_ID : undefined} role="tabpanel" aria-labelledby={`${PANEL_ID}-runs`} hidden={!showingRuns}>
               <Runs scope={scope} state={state} refresh={refresh} goTo={goTo} visible={showingRuns} hint={showingRuns ? delivered?.value ?? null : null}
                 hintId={showingRuns ? delivered?.id ?? null : null} consumeHint={consumeHint} />
             </div> : null}
-            {state && !more && tab !== "runs" ? <div id={PANEL_ID} role="tabpanel" aria-labelledby={`${PANEL_ID}-${tab}`}>
-              <Content scope={scope} state={state} refresh={refresh} goTo={goTo} hint={delivered?.value ?? null} hintId={delivered?.id ?? null} consumeHint={consumeHint} />
+            {!more && tab !== "runs" && (state || tab === "approvals") ? <div id={PANEL_ID} role="tabpanel" aria-labelledby={`${PANEL_ID}-${tab}`}
+              className={tab === "approvals" ? "stack" : undefined}>
+              {tab === "approvals" && <GrantRequestContext.Provider value={grants}><GrantRequestList /></GrantRequestContext.Provider>}
+              {state && <Content scope={scope} state={state} refresh={refresh} goTo={goTo} hint={delivered?.value ?? null} hintId={delivered?.id ?? null} consumeHint={consumeHint} />}
             </div> : null}
-          </main>
+          </main>}
         </div>
       )}</SidebarBadges>
     </RefreshEpoch.Provider></ScopeLease.Provider>

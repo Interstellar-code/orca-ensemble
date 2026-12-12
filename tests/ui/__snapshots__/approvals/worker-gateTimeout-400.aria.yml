@@ -1,0 +1,13 @@
+- tabpanel "Approvals 1":
+  - heading "1 waiting · oldest 1 h ago" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Verify the migration/:
+    - strong: Escalation
+    - text: · Docs › Review waiting 1 h
+    - strong: /#\d+ Verify the migration/
+    - text: The review gate timed out.
+    - button "Approve"

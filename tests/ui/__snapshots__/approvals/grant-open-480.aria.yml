@@ -1,0 +1,14 @@
+- tabpanel "Approvals":
+  - region "Terminal approval request":
+    - strong: A terminal asks to send back Dark mode toggle
+    - text: "Project project Note: Recheck the board. Code"
+    - code: /\d+ \d+/
+    - button "Deny"
+    - text: /Expires in \d+ seconds/
+  - heading "Nothing waiting on you" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - text: New approvals show up here, oldest first.

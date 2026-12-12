@@ -1,0 +1,17 @@
+- tabpanel "Approvals 1":
+  - heading /1 waiting · oldest \d+[hmsp]+ ago/ [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Start team runs from an approved plan, without chat confirmation/:
+    - strong: Plan approval
+    - text: /· Development › Plan approval waiting \d+[hmsp]+/
+    - strong: /#\d+ Start team runs from an approved plan, without chat confirmation/
+    - text: Plan approval
+    - code: docs/plans/approved-start.md
+    - text: Sends the item to Build
+    - button "Approve"
+    - button "Send back"
+    - button "Open"

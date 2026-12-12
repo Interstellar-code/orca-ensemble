@@ -1,0 +1,6 @@
+- status:
+  - strong: You took over the worktree.
+  - text: "Worktree:"
+  - code: /\/worktrees\/test-\d+/
+  - button "Open in editor"
+  - button "Copy path"

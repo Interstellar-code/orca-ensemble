@@ -24689,7 +24689,7 @@ var boards = {
     x: 1120,
     y: 0,
     w: 480,
-    h: 1100,
+    h: 2300,
     page: "sidebar-factory",
     title: "Sidebar · Approvals tab (480 px)"
   },
@@ -35202,6 +35202,20 @@ ${prompt}`, chatPrompt: chatMarked, surface: "terminal" });
       return { ok: false, error: error62 instanceof Error ? error62.message : String(error62) };
     }
   }
+  async function openWorktree({ workspaceId, path }) {
+    try {
+      const id8 = workspaceId ?? (await adapter.listWorkspaces()).find((row3) => row3.path === path)?.id;
+      if (!id8) return { ok: false, error: "That checkout is not a workspace in Orca." };
+      try {
+        await adapter.openFile(id8, "README.md");
+      } catch {
+        await adapter.openFile(id8, "package.json");
+      }
+      return { ok: true };
+    } catch (error62) {
+      return { ok: false, error: error62 instanceof Error ? error62.message : String(error62) };
+    }
+  }
   async function approvalRecords(selector = {}, matches) {
     const { allProjects, projectId, workspacePath } = selector;
     if (allProjects !== void 0 && typeof allProjects !== "boolean") throw new ApprovalError("APPROVAL_SCOPE_MISMATCH");
@@ -35258,6 +35272,7 @@ ${prompt}`, chatPrompt: chatMarked, surface: "terminal" });
     state,
     approvals: approvalReads.read,
     openApprovalLink,
+    openWorktree,
     factorySummary: async (selector = {}) => {
       const context = await approvalReads.context(selector);
       const queue = await approvalReads.readResolved(context, { limit: 1, comingUpLimit: 0 });

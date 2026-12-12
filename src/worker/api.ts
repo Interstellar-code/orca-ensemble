@@ -832,6 +832,21 @@ export function createApi(deps: ApiDeps) {
     }
   }
 
+  async function openWorktree({ workspaceId, path }: { workspaceId?: string; path: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+    try {
+      const id = workspaceId ?? (await adapter.listWorkspaces()).find((row) => row.path === path)?.id;
+      if (!id) return { ok: false, error: "That checkout is not a workspace in Orca." };
+      try {
+        await adapter.openFile(id, "README.md");
+      } catch {
+        await adapter.openFile(id, "package.json");
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   async function approvalRecords(selector: ApprovalSelector = {}, matches?: (record: ApprovalRecord) => boolean): Promise<ApprovalView[]> {
     const { allProjects, projectId, workspacePath } = selector;
     if (allProjects !== undefined && typeof allProjects !== "boolean") throw new ApprovalError("APPROVAL_SCOPE_MISMATCH");
@@ -891,6 +906,7 @@ export function createApi(deps: ApiDeps) {
     state,
     approvals: approvalReads.read,
     openApprovalLink,
+    openWorktree,
     factorySummary: async (selector: ApprovalSelector = {}) => {
       const context = await approvalReads.context(selector);
       const queue = await approvalReads.readResolved(context, { limit: 1, comingUpLimit: 0 });

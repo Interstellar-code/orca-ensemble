@@ -51,7 +51,7 @@ for (const width of SIDEBAR_WIDTHS) {
     await expectNoSideScroll(page);
     await expect(body).toMatchAriaSnapshot({ name: `shell-${width}.aria.yml` });
     await expectLook(page, body, `shell-${width}.png`);
-    for (const tab of ["Overview", "Inbox", "Approvals"]) {
+    for (const tab of ["Overview", "Inbox"]) {
       await page.getByRole("tab", { name: tab }).click();
       const panel = page.getByRole("tabpanel", { name: tab });
       await expect(panel.getByText(/not available yet/i)).toBeVisible();
@@ -59,6 +59,9 @@ for (const width of SIDEBAR_WIDTHS) {
       await expect(panel).toMatchAriaSnapshot({ name: `shell-${tab.toLowerCase()}-${width}.aria.yml` });
       await expectLook(page, body, `shell-${tab.toLowerCase()}-${width}.png`);
     }
+    await page.getByRole("tab", { name: "Approvals" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Approvals" })
+      .getByRole("heading", { name: "Nothing waiting on you" })).toBeVisible();
     await page.getByRole("tab", { name: "Runs" }).click();
     const menu = await openMoreAboveStart(page);
     await expect(menu).toMatchAriaSnapshot({ name: `shell-menu-${width}.aria.yml` });

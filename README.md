@@ -41,9 +41,10 @@ More designs (every factory tab, the sidebar tabs, the design system and the roa
 
 ### What you get in Orca
 
-- **Conductor panel** (right sidebar, robot icon): **Session** and **History** show the focused repository, including all its worktrees. Turn on **All projects** to see sessions and closed runs from every repository. The panel remembers this choice when you reopen it.
-  - **Session**: pick a session and see its mode (switch it, or see it locked), the brief waiting for your **Confirm**, the live members (click to show a member's terminal), and the run's data-flow diagram. Members are named after their role, with the agent CLI's mark and the model's mark in the corner.
-  - **Start**: pick a team file of the project or a preset, write the request, choose this workspace or a **new worktree**, and the mode; or make an agent already running here the lead.
+- **Conductor panel** (right sidebar, robot icon): the scoped lists show the focused repository, including all its worktrees. Turn on **All projects** to include every repository. The panel remembers this choice when you reopen it.
+  - **Approvals**: review cards oldest first with **All**, **Plans**, **UI** and **Escalations**. Waiting on you counts actionable briefs, plan, release and other gates, escalations, decisions and routes. The **UI** filter is reserved for a later feature. Use the actions on each card: confirm a brief, approve or send back with a note, retry or take over, answer a decision, or pick a route. After **Take over**, use **Open in editor** or **Copy path**. When offered, you can **Undo** until the next block starts. **Coming up** shows later approvals.
+  - **Terminal approval requests** appear above the Approvals queue, regardless of project scope, and do not count as waiting cards. Select the **Terminal request** badge from any tab to see what the terminal asks to do, the code and its expiry, or choose **Deny**.
+  - **Runs**: use **Start a run** to start a team or adopt an agent already running here. Choose a team file or preset, the mode, and this workspace or a **new worktree**. The pinned lead under **This workspace** shows the brief, mode and members; click a member to show its terminal or open the full run report.
 - **Teams**: the project's team files (open one in the team editor), create a team, **plan a team with AI** (an agent reads the project, checks which agent CLIs you have and writes the team file), and the presets (edit one in the team editor, copy one to the project, rename or delete it). The list follows the files: after you save a team in the editor, a renamed team shows here within a few seconds, and the refresh button reads the files again right away. The eight built-in presets (see **Preset teams** below) are in the list from the start.
   - **History**: browse closed runs in 50-row pages, retry failed loads, and open run reports. When more than 80 closed runs exist, older runs move to the archive and show a muted **Archived** tag next to their outcome. Their reports are read-only.
 - **Team editor**: `.conductor/teams/*.team.json` files open in a visual editor (Orca's Source view still shows the JSON): mode cards, the lead's agent/model/effort, fixed roles (folders, instructions) and the candidate pool (described by what each is good at and must not do), inline validation, undo/redo, **Save** (⌘S), **Save as preset**, **Start a session**. Edits reach Orca as you type; the file changes when you save it in Orca.
@@ -62,9 +63,9 @@ More designs (every factory tab, the sidebar tabs, the design system and the roa
   and it becomes the lead of the team `web` (a team file or preset name; optional when the project has one team), in the given mode (optional). Turn it off in Settings → Plugins → Conductor.
 - **Status bar**: active runs, working members and briefs waiting for you; click to open the latest run report.
 
-#### Staged sidebar preview (not released)
+#### Sidebar preview with sample data
 
-The released panel still uses Session, Start, Teams and History. To preview the staged sidebar with sample data:
+Build the panel and local harness:
 
 ```sh
 npm run build
@@ -72,7 +73,7 @@ node dev/build-harness.mjs
 node dev/build-teams-harness.mjs
 ```
 
-Open `dev/panel-harness.html?sidebar=runs` in a browser. The preview has **Overview**, **Inbox**, **Approvals** and **Runs**, with **Teams** and **History** under **More**. Overview, Inbox and Approvals are placeholders. **Start a run** starts or adopts a session; **This workspace** pins the selected lead's run. Use **Open full report** for its data-flow diagram. **Factory runs** and **All runs** show scoped active runs below the pin. **Ended today** counts runs that closed since local midnight, including the pinned run if it closed today, and shows up to 50. The harness uses fixtures; it does not take live Orca actions.
+Open `dev/panel-harness.html?sidebar=runs` in a browser. **Factory runs** and **All runs** show scoped active runs below the pin. **Ended today** counts runs that closed since local midnight, including the pinned run if it closed today, and shows up to 50. **Teams** and **History** are under **More**. **Overview** and **Inbox** are placeholders. To preview Approvals, add `&approvals=worker:factory` for worker fixtures or `&approvals=design:sidebar` for design examples, including a UI-check card. The harness does not take live Orca actions.
 
 ### Drive it from other agents (`orca-conductor`)
 

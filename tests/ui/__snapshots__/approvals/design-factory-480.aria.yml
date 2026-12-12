@@ -1,0 +1,35 @@
+- tabpanel "Approvals 3":
+  - heading "3 waiting · oldest 3 h ago" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Reviewer effort not passed to the OMP agent/:
+    - strong: Escalation
+    - text: · Support › QA waiting 3 h
+    - strong: /#\d+ Reviewer effort not passed to the OMP agent/
+    - text: QA failed 2 rounds, the retry limit
+    - button "Retry"
+    - button "Take over"
+    - button "Open"
+    - group: More
+  - article /#\d+ Start team runs from an approved plan, without chat confirmation/:
+    - strong: Plan approval
+    - text: · Development › Plan approval waiting 2 h
+    - strong: /#\d+ Start team runs from an approved plan, without chat confirmation/
+    - text: EGM review accepted the plan after 3 rounds. Approving it sends it to Build.
+    - code: docs/plans/approved-start.md
+    - text: Sends the item to Build
+    - button "Approve"
+    - button "Send back"
+    - button "Open"
+  - 'article /#\d+ Dark mode: Settings › Appearance after T3/':
+    - strong: UI check
+    - text: · One-off run · tester waiting 3 min
+    - strong: "/#\\d+ Dark mode: Settings › Appearance after T3/"
+    - text: /The tester found the toggle label cut off at \d+ px in Settings › Appearance\. shot 1 shot 2 shot 3/
+    - button "Pass it"
+    - button "Send back to the team"
+    - button "Open"
+  - button "Coming up"

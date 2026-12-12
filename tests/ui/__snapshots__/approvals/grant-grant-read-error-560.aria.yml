@@ -1,0 +1,8 @@
+- tabpanel "Approvals":
+  - heading "Nothing waiting on you" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - text: New approvals show up here, oldest first.

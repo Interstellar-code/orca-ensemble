@@ -131,7 +131,10 @@
   // Change the worker's pending scope without delivering the panel's refresh yet.
   window.__advanceApprovalPhase = () => { phase = 2; };
   const changeListeners = new Set();
-  const changed = () => { for (const listener of changeListeners) listener({ runs: [] }); };
+  let holdApprovalChanges = false;
+  const changed = () => {
+    if (!holdApprovalChanges) for (const listener of changeListeners) listener({ runs: [] });
+  };
   const closedSidebarLeads = new Map();
   const closedRun = (run, endedAt) => ({ ...run, status: "closed", updatedAt: endedAt, endedAt, endReason: "lead-closed", outcome: "done", outcomeBy: "plugin" });
   window.__closeSidebarLead = (terminalId) => {
@@ -151,27 +154,239 @@
     used: { ...approvalFixtures.grant, status: "used", state: "used", usedBy: { kind: "kickoff", runId: "R8B9E410", at: "2026-12-08T14:01:00Z" } },
     undone: { ...approvalFixtures.grant, status: "revoked", state: "revoked" },
   })[approval] ?? null : null;
-  let pendingGrant;
-  let expiry;
-  const closeGrant = () => {
-    clearTimeout(expiry);
-    pendingGrant = undefined;
+  // Detached from panel mounts: this namespace models one synthetic worker lifetime.
+  const pendingRequests = new Map();
+  const workerId = crypto.randomUUID();
+  let grantSequence = 0;
+  let grantReadHold;
+  const approvalRequests = [];
+  window.__approvalRequests = approvalRequests;
+  window.__approvalWorker = () => ({ workerId, requestIds: [...pendingRequests.keys()] });
+  window.__holdApprovalChanges = (hold) => { holdApprovalChanges = hold; };
+  window.__holdGrantReads = () => {
+    let release;
+    const wait = new Promise((resolve) => { release = resolve; });
+    grantReadHold = { wait, release };
+  };
+  window.__releaseGrantReads = () => {
+    const held = grantReadHold;
+    grantReadHold = undefined;
+    held?.release();
+  };
+  const closeGrant = (id) => {
+    const pending = pendingRequests.get(id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRequests.delete(id);
     changed();
   };
-  // An external terminal opens a request; it lives in this fake worker, never in the panel tab or on disk.
-  window.__requestApproval = () => {
+  // An external terminal opens a synthetic request. Expose identifiers, never the challenge digits.
+  window.__requestApproval = ({ action, target, detail, expiresIn = 120_000 } = {}) => {
     const now = Date.now();
-    pendingGrant = { ...approvalFixtures.terminalRequest, openedAt: new Date(now).toISOString(), expiresAt: new Date(now + 120_000).toISOString() };
-    if (approval === "long") {
-      pendingGrant.action = "sendBackCard";
-      pendingGrant.target = `docs/plans/${"long-path-".repeat(14)}X.md`;
-      pendingGrant.detail = `Project project\nNote: Recheck  the board.\n  Compare against ${"long-unbroken-note".repeat(14)} before submission.`;
-    }
-    clearTimeout(expiry);
-    expiry = setTimeout(closeGrant, 120_000);
+    const sample = approvalFixtures.terminalRequest;
+    const ordinal = ++grantSequence;
+    const requestId = `${sample.requestId}-${workerId}-${ordinal}`;
+    const long = approval === "long" || params.get("grant") === "long";
+    const request = { ...sample, requestId,
+      action: action ?? (long ? "sendBackCard" : sample.action),
+      target: target ?? (long ? `docs/plans/${"long-path-".repeat(14)}X.md` : sample.target),
+      detail: detail ?? (long ? `Project project\nNote: Recheck  the board.\n  Compare against ${"long-unbroken-note".repeat(14)} before submission.` : sample.detail),
+      openedAt: new Date(now).toISOString(), expiresAt: new Date(now + expiresIn).toISOString(),
+    };
+    if (ordinal > 1) request.code = String(482913 + ordinal - 1).slice(-6);
+    pendingRequests.set(requestId, { request, timer: setTimeout(() => closeGrant(requestId), Math.max(0, expiresIn)) });
+    changed();
+    return requestId;
+  };
+  const grantScenario = params.get("grant");
+  if (["open", "two", "long", "expired"].includes(grantScenario)) {
+    window.__requestApproval({ action: "sendBackCard", target: grantScenario === "long" ? undefined : "Dark mode toggle",
+      detail: grantScenario === "long" ? undefined : "Project project\nNote: Recheck the board.",
+      expiresIn: grantScenario === "expired" ? -1 : grantScenario === "two" ? 30_000 : 120_000 });
+    if (grantScenario === "two") window.__requestApproval({ action: "resume", target: "Support", detail: "Project other-project", expiresIn: 70_000 });
+  }
+  const refusal = (code, error) => ({ ok: false, code, error });
+  const approvalsFixtures = window.__APPROVALS_FIXTURES;
+  const approvalsScenario = params.get("approvals") ?? "worker:empty";
+  const [approvalsFamily, fixtureKey] = approvalsScenario.split(":");
+  const scenarioKey = ["filteredUI", "summary"].includes(fixtureKey) ? "factory" : fixtureKey;
+  const approvalDataset = approvalsFixtures?.[approvalsFamily]?.[scenarioKey] ?? approvalsFixtures?.worker.empty;
+  const fail = params.get("fail");
+  const open = params.get("open");
+  const droppedCards = new Map();
+  const approvalFaults = new Map();
+  let lastApproval = approvalDataset?.last ?? null;
+  let lastProject = approvalDataset?.scope.projectId;
+  let takeover;
+  let actionSequence = 0;
+  let approvalReadHold;
+  window.__setApprovalFault = (kind, fault) => {
+    if (fault) approvalFaults.set(kind, fault);
+    else approvalFaults.delete(kind);
     changed();
   };
-  const refusal = (code, error) => ({ ok: false, code, error });
+  window.__holdApprovalReads = (kind = "list", id) => {
+    let release;
+    const wait = new Promise((resolve) => { release = resolve; });
+    approvalReadHold = { kind, id, wait, release };
+  };
+  window.__releaseApprovalReads = () => {
+    const held = approvalReadHold;
+    approvalReadHold = undefined;
+    held?.release();
+  };
+  const filterOf = (card) => card.kind === "ui-check" ? "ui" : card.kind === "escalation" ? "escalations" : "plans";
+  const actionable = (card) => card.actions.some(({ enabled }) => enabled);
+  const scopeOf = ({ projectId, allProjects, workspacePath }) => {
+    if (workspacePath !== undefined || (allProjects ? projectId !== undefined : !["project", "other-project"].includes(projectId))) {
+      throw new Error("fake orca: expected an explicit approvals project selector");
+    }
+    return { projectId: allProjects ? null : projectId, allProjects: allProjects === true, reason: null };
+  };
+  const hostProjectId = (id, fixtureProjectId) => id === fixtureProjectId ? "project" : id;
+  const cardsFor = (dataset, fixtureProjectId) => {
+    let cards = dataset.cards;
+    if (open === "long" && cards.length) cards = [{ ...cards[0], title: `${cards[0].title} · ${"Long approval title ".repeat(9).trim()}` }, ...cards.slice(1)];
+    if (open === "command" && cards.length) cards = cards.map((card) => card.continuation ? { ...card,
+      continuation: { kind: "command", workstream: "development", block: "publish", label: "Development › Publish" },
+    } : card);
+    if (open === "off-page" || open === "51") {
+      const plan = approvalsFixtures.worker.releaseTeam.cards[0];
+      cards = Array.from({ length: 51 }, (_, index) => {
+        const rank = index + 1;
+        const waitingSeconds = 7200 - rank * 60;
+        return { ...plan, id: `page-card-${rank}`, revision: `page-revision-${rank}`, title: `Release candidate ${rank}`,
+          since: new Date(Date.parse(dataset.at) - waitingSeconds * 1000).toISOString(), waitingSeconds,
+        };
+      });
+    }
+    if (open === "alternate-project") {
+      const sample = approvalsFixtures.worker.decisionRoute.cards[0];
+      cards = [...cards, { ...sample, id: "alternate-project-card", project: { id: "other-project", name: "support", path: "/project/other" } }];
+    }
+    for (const [id, removed] of droppedCards) {
+      cards = removed ? cards.filter((card) => card.id !== id) : cards.some((card) => card.id === id) ? cards : [...cards, approvalsFixtures.worker.factory.cards.find((card) => card.id === id)].filter(Boolean);
+    }
+    return cards.map((card) => card.project.id === fixtureProjectId ? { ...card, project: { id: "project", name: "web", path: "/project/settings" } } : card);
+  };
+  const orderCards = (a, b) => a.since.localeCompare(b.since) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const approvalCounts = (cards, counts, memberPlans) => {
+    const byKind = Object.fromEntries(Object.keys(counts.byKind).map((kind) => [kind, 0]));
+    const byFilter = { all: 0, plans: 0, ui: 0, escalations: 0 };
+    const actionableByKind = { ...byKind };
+    const actionableByFilter = { ...byFilter };
+    let oldestSince = null;
+    for (const card of cards) {
+      const filter = filterOf(card);
+      byKind[card.kind]++;
+      byFilter[filter]++;
+      byFilter.all++;
+      if (!actionable(card)) continue;
+      actionableByKind[card.kind]++;
+      actionableByFilter[filter]++;
+      actionableByFilter.all++;
+      oldestSince ??= card.since;
+    }
+    return { ...counts, byKind, byFilter, actionableByKind, actionableByFilter, oldestSince,
+      escalated: byKind.escalation, waitingOnYou: actionableByFilter.all,
+      waitingOnLeads: memberPlans.reduce((total, run) => total + run.counts.waiting, 0),
+    };
+  };
+  // Each response is resolved in its original selector before any simulated transport delay.
+  const approvalsFor = (query, dataset, fixtureProjectId = approvalsFixtures.projectId) => {
+    const scope = scopeOf(query);
+    const { cardId, filter = "all", limit = 50, actionableOnly = false, comingUpLimit = 5 } = query;
+    const cards = cardsFor(dataset, fixtureProjectId).filter((card) => scope.allProjects || card.project.id === scope.projectId).sort(orderCards);
+    const primaryScope = scope.allProjects || scope.projectId === hostProjectId(dataset.scope.projectId, fixtureProjectId);
+    const memberPlans = primaryScope ? dataset.memberPlans : [];
+    const currentLast = dataset === approvalDataset ? lastApproval : dataset.last;
+    const activeProject = dataset === approvalDataset ? lastProject : dataset.scope.projectId;
+    return {
+      ...dataset, scope, filter, memberPlans,
+      cards: cards.filter((card) => (cardId === undefined || card.id === cardId) &&
+        (filter === "all" || filterOf(card) === filter) && (!actionableOnly || actionable(card))).slice(0, Math.min(200, Math.max(1, limit))),
+      counts: approvalCounts(cards, primaryScope ? dataset.counts : approvalsFixtures.worker.empty.counts, memberPlans),
+      last: scope.allProjects || scope.projectId === hostProjectId(activeProject, fixtureProjectId) ? currentLast : null,
+      comingUp: primaryScope ? { ...dataset.comingUp, entries: dataset.comingUp.entries.slice(0, comingUpLimit) } : { entries: [], total: 0 },
+    };
+  };
+  const readApprovals = async (input) => {
+    const kind = input.cardId ? "lookup" : input.limit === 1 ? "badge" : "list";
+    const view = approvalsFor(input, approvalDataset);
+    const fault = approvalFaults.get(kind) ?? fail;
+    const held = approvalReadHold;
+    if (held?.kind === kind && (held.id === undefined || held.id === input.cardId)) await held.wait;
+    if (fault === "reject" || fault === `${kind}-error`) throw new Error(`The approval ${kind} did not answer.`);
+    if (fault === "wrong-scope" || fault === `${kind}-wrong-scope`) return { ...view, scope: { ...view.scope, allProjects: !view.scope.allProjects } };
+    if (fault === "incomplete" || fault === `${kind}-incomplete` || fault === "incomplete-empty") {
+      return { ...view, cards: fault === "incomplete-empty" ? [] : view.cards, problems: ["#142: the approval snapshot could not be read."] };
+    }
+    return view;
+  };
+  const queueRefusal = (error, message) => ({ ok: false, error, message });
+  const queueAction = {
+    confirmBriefCard: "confirm-brief", approveCard: "approve", sendBackCard: "send-back", retryCard: "retry", takeOverCard: "take-over",
+    answerDecision: (input) => input.answer === "yes" ? "answer-yes" : input.answer === "no" ? "answer-no" : null, routeCard: "route", undoLast: null,
+  };
+  const exactCard = (input) => {
+    const card = approvalsFor({ ...input, filter: "all", limit: 1 }, approvalDataset).cards[0];
+    if (!card) return queueRefusal("gone", "This approval card is not waiting in the selected projects.");
+    if (card.revision !== input.revision) return queueRefusal("stale", "This approval card changed. Review it again.");
+    return { ok: true, card };
+  };
+  const commitApproval = async (name, input) => {
+    const view = approvalsFor(input, approvalDataset);
+    const fault = approvalFaults.get("action") ?? fail;
+    const messages = {
+      stale: "The card changed before this request. Review the refreshed state.",
+      gone: "This card is no longer waiting.",
+      "note-required": "Send back requires a note.",
+      unsupported: "The worker does not support this action.",
+      "not-owner": "This panel could not verify the owner.",
+      final: "Build already started this block.",
+      "grant-failed": "The grant could not be issued.",
+      "host-failed": "Orca refused the owner operation.",
+      failed: "The worker could not finish the owner operation.",
+    };
+    if (Object.hasOwn(messages, fault)) return queueRefusal(fault, messages[fault]);
+    const held = approvalReadHold;
+    if (held?.kind === "action") await held.wait;
+    if (name === "undoLast") {
+      if (!view.last?.undoable || view.last.actionId !== input.actionId) return queueRefusal("final", "This action is no longer available to undo.");
+      droppedCards.set(view.last.cardId, false);
+      lastApproval = null;
+      changed();
+      if (fault === "lost") throw new Error("The response was lost.");
+      return { ok: true, message: "Approval undone.", last: null };
+    }
+    const resolved = exactCard(input);
+    if (!resolved.ok) return resolved;
+    const { card } = resolved;
+    const action = typeof queueAction[name] === "function" ? queueAction[name](input) : queueAction[name];
+    if (!card.actions.some(({ name, enabled }) => enabled && name === action)) return queueRefusal("unsupported", "The requested action is not available on this card.");
+    if (name === "sendBackCard" && !input.note?.trim()) return queueRefusal("note-required", "Send back requires a note.");
+    if (name === "routeCard" && !card.route?.choices.some(({ workstream, block }) =>
+      input.destination?.workstream === workstream && input.destination?.block === block)) return queueRefusal("unsupported", "That route is unavailable.");
+    droppedCards.set(card.id, true);
+    lastProject = card.project.id;
+    const undoable = ["approveCard", "sendBackCard"].includes(name);
+    const message = {
+      confirmBriefCard: "Brief confirmed.", approveCard: "Approval saved.", sendBackCard: "Sent back with your note.",
+      retryCard: "Retry requested.", takeOverCard: "You took over the worktree.", answerDecision: "Decision recorded.", routeCard: "Route saved.",
+    }[name];
+    const fields = name === "takeOverCard" ? {
+      worktreePath: card.worktreePath ?? "/project/worktrees/take-over", workspaceId: "take-over-workspace",
+    } : {};
+    lastApproval = { actionId: `action-${++actionSequence}`, cardId: card.id, at: approvalDataset.at, message,
+      undoable, undoUntil: undoable ? "next-block-start" : null, ...fields };
+    if (name === "takeOverCard") takeover = fields;
+    changed();
+    if (fault === "lost") throw new Error("The worker committed the action but the response was lost.");
+    return { ok: true, message, last: lastApproval, ...fields,
+      ...(name === "confirmBriefCard" && { briefConfirmation: { saved: true, notified: fault !== "brief-partial", started: fault !== "brief-partial" } }),
+      ...(name === "takeOverCard" && fault === "cleanup-partial" && { cleanupFailures: ["A member terminal could not be closed."] }),
+    };
+  };
   const sessionState = () => {
     const focusedPath = "/project/settings";
     const team = { version: 1, name: "Settings team", goal: "", mode: "team", lead: { agent: "claude" }, roles: [], candidates: [] };
@@ -215,7 +430,7 @@
   };
   const sidebarState = async () => {
     const base = sessionState();
-    const focused = sidebar === "runs-no-project" ? null : base.focused;
+    const focused = sidebar === "runs-no-project" || approvalsScenario === "worker:noFocusedProject" ? null : base.focused;
     const runName = params.get("run") || (sidebar === "runs-ended-pinned" ? "outcome-done" : "outcome-active");
     const row = sidebarRows.find((candidate) => candidate.id === runName);
     const detail = row ? sidebarRun(row) : fixtures[runName];
@@ -232,13 +447,19 @@
           override: modes.get(terminalId) ?? null, effective: modes.get(terminalId) ?? fixtureLead.effective,
         };
       };
-      const current = lead("sidebar-lead", "main", "/project/settings", "web", sidebar === "runs-brief" ? null : fixtureLead.run);
-      if (sidebar === "runs-brief") {
+      const planFixture = approval && approval !== "long" ? base.leads[0] : null;
+      const current = lead(planFixture?.terminalId ?? "sidebar-lead", "main", planFixture?.path ?? "/project/settings", "web",
+        planFixture || sidebar === "runs-brief" ? null : fixtureLead.run, planFixture?.projectId ?? "project");
+      if (planFixture) {
+        current.locked = null;
+        current.members = [];
+        current.pendingBrief = planFixture.pendingBrief;
+      } else if (sidebar === "runs-brief") {
         current.locked = null;
         current.members = [];
         current.pendingBrief = { ...sidebarFixtures.brief, confirmed };
       } else if (params.get("locked") !== "true") current.locked = null;
-      if (!["runs-none", "runs-no-project", "shell-stubs", "shell-badges"].includes(sidebar)) leads.push(current);
+      if (planFixture || !["runs-none", "runs-no-project", "shell-stubs", "shell-badges"].includes(sidebar)) leads.push(current);
       if (sidebar === "runs-multi-lead") leads.push(lead("sidebar-second", "main", "/project/settings", "Second team", stateOf(sidebarRun(secondRow)).leads[0].run));
       if (sidebar === "runs-all") {
         leads.push(lead("sidebar-sibling", "feature", "/project/feature", "web", stateOf(sidebarRun(siblingRow)).leads[0].run));
@@ -345,6 +566,50 @@
     host: { call: async () => ({}), has: () => false },
     plugin: {
       request: async (name, input) => {
+        const method = name.startsWith("api.") ? name.slice(4) : "";
+        if (method === "approvals" || method === "factorySummary" || method === "openApprovalLink" || method === "openWorktree"
+          || method === "pendingGrants" || method === "denyGrantRequest" || Object.hasOwn(queueAction, method)) {
+          approvalRequests.push({ name, input });
+          if (method === "approvals") return readApprovals(input);
+          if (method === "factorySummary") {
+            const view = approvalsFor({ ...input, limit: 1 }, approvalDataset);
+            return { ...approvalsFixtures.worker.summary, scope: view.scope, waitingOnYou: view.counts.waitingOnYou, escalations: view.counts.escalated };
+          }
+          if (method === "pendingGrants") {
+            const snapshot = [...pendingRequests.values()].map(({ request }) => request)
+              .filter(({ expiresAt }) => Date.parse(expiresAt) > Date.now());
+            if (grantReadHold) await grantReadHold.wait;
+            if ((approvalFaults.get("grant-read") ?? fail) === "grant-read-error") throw new Error("The terminal requests did not answer.");
+            return snapshot;
+          }
+          if (method === "denyGrantRequest") {
+            const fault = approvalFaults.get("deny") ?? fail;
+            const pending = pendingRequests.get(input.requestId);
+            if (!pending || Date.parse(pending.request.expiresAt) <= Date.now() || fault === "deny-refused") {
+              return refusal("GRANT_REQUEST_EXPIRED", "This request expired.");
+            }
+            closeGrant(input.requestId);
+            if (fault === "deny-lost") throw new Error("The Deny response was lost.");
+            return { ok: true };
+          }
+          if (method === "openWorktree") {
+            if (!takeover || input.workspaceId !== takeover.workspaceId || input.path !== takeover.worktreePath) {
+              return { ok: false, error: "That checkout is not a workspace in Orca." };
+            }
+            return open === "editor-refused" ? { ok: false, error: "Orca could not open the checkout." } : { ok: true };
+          }
+          if (method === "openApprovalLink") {
+            const result = exactCard(input);
+            if (!result.ok) return result;
+            const { card } = result;
+            if (!card.links.some(({ kind }) => kind === input.kind)) return queueRefusal("unsupported", "This link is not available on the card.");
+            if (open === "refused") return queueRefusal("host-failed", "Orca refused to open the approval link.");
+            if (input.kind === "run" && card.run) return { ok: true, target: { kind: "run", runId: card.run.id } };
+            if (input.kind === "item" && card.item) return { ok: true, target: { kind: "item", itemId: card.item.id } };
+            return { ok: true };
+          }
+          return commitApproval(method, input);
+        }
         if (name === "api.panelScope") {
           if (typeof input.allProjects === "boolean") localStorage.setItem("fake.panelScope", String(input.allProjects));
           return localStorage.getItem("fake.panelScope") === "true";
@@ -381,15 +646,12 @@
           if (name === "api.confirmBrief") { confirmed = true; changed(); return { ok: true, notified: true }; }
           if (name === "api.setMode") { modes.set(input.terminalId, input.mode); changed(); return { ok: true }; }
           if (name === "api.endSession") { endedLeads.add(input.terminalId); changed(); return { ok: true }; }
-          if (name === "api.openReport" && !input.runId.startsWith("RARC")) return { ok: true };
+          if (name === "api.openReport" && !input.runId.startsWith("RARC")) {
+            if (params.has("approvals")) approvalRequests.push({ name, input });
+            return open === "report-refused" ? { ok: false, error: "Orca refused to open the run report." } : { ok: true };
+          }
         }
         if (name === "api.state" && (session || approval)) return sessionState();
-        if (name === "api.pendingGrants") return pendingGrant ? [pendingGrant] : [];
-        if (name === "api.denyGrantRequest") {
-          if (input.requestId !== pendingGrant?.requestId) return refusal("GRANT_REQUEST_EXPIRED", "This request expired.");
-          closeGrant();
-          return { ok: true };
-        }
         if (approval) {
           const { plan } = approvalFixtures.pendingBrief;
           if (name === "api.approvalFor") {

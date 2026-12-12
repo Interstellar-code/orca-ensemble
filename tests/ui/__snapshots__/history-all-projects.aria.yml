@@ -1,22 +1,28 @@
-- text: Conductor
-- button "Retry"
-- tablist:
-  - tab "Session"
-  - tab "Start"
-  - tab "Teams"
-  - tab "History" [selected]
-- checkbox "All projects" [checked]
-- text: All projects
-- button /Done Rebrand Ensemble to Conductor Conductor · ended Dec 8, \d+:\d+ PM 1\/1 done/:
-  - text: ""
-  - time: /Dec 8, \d+:\d+ PM/
-  - text: ""
-- button /Partly done Dark mode for the settings page Conductor · ended Dec 8, \d+:\d+ PM 1\/2 done/:
-  - text: ""
-  - time: /Dec 8, \d+:\d+ PM/
-  - text: ""
-- button /Done Retry flaky e2e specs once Archived Other · ended Dec 8, \d+:\d+ PM 3\/3 done/:
-  - text: ""
-  - time: /Dec 8, \d+:\d+ PM/
-  - text: ""
-- status: 3 of 3 closed runs
+- banner:
+  - heading "Conductor Software Factory" [level=1]
+  - button "Refresh"
+  - checkbox "All projects" [checked]
+  - text: All projects
+  - tablist "Factory sidebar":
+    - tab "Overview"
+    - tab "Inbox"
+    - tab "Approvals"
+    - tab "Runs"
+  - button "More"
+- main:
+  - region "History":
+    - button "Back"
+    - heading "History" [level=2]
+    - button /Done Rebrand Ensemble to Conductor Conductor · ended Dec 8, \d+:\d+ PM 1\/1 done/:
+      - text: ""
+      - time: /Dec 8, \d+:\d+ PM/
+      - text: ""
+    - button /Partly done Dark mode for the settings page Conductor · ended Dec 8, \d+:\d+ PM 1\/2 done/:
+      - text: ""
+      - time: /Dec 8, \d+:\d+ PM/
+      - text: ""
+    - button /Done Retry flaky e2e specs once Archived Other · ended Dec 8, \d+:\d+ PM 3\/3 done/:
+      - text: ""
+      - time: /Dec 8, \d+:\d+ PM/
+      - text: ""
+    - status: 3 of 3 closed runs

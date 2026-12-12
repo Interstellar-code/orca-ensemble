@@ -1,0 +1,13 @@
+- tabpanel "Approvals 1":
+  - heading /1 waiting · oldest \d+ min ago/ [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Verify the migration/:
+    - strong: Gate approval
+    - text: /· Docs › Review waiting \d+ min/
+    - strong: /#\d+ Verify the migration/
+    - text: Review Continues to the command at Link check
+    - button "Approve"
