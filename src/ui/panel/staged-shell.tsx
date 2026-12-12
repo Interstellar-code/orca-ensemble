@@ -6,7 +6,7 @@ import { Banner, Button, Empty, Icon, Spinner, TabBar } from "../kit";
 import { call, onChanged, orca } from "../orca";
 import { ArchiveTab } from "./archive";
 import { GrantBadge } from "./grant-badge";
-import { GrantRequestContext, useGrantRequests } from "./grant-card";
+import { GrantRequestContext, GrantRequestList, useGrantRequests } from "./grant-card";
 import { HeaderBanner } from "./header-banner";
 import { useFactoryHeader } from "./header-state";
 import { OpenFactory } from "./open-factory";
@@ -130,7 +130,7 @@ export function StagedSidebar() {
     } else resolveScope();
     setEpoch((value) => value + 1);
   };
-  if (preset) return <PresetEditor preset={preset} onClose={() => { setPreset(null); refresh(); }} />;
+  const editingPreset = preset !== null && more === "teams";
   const project = focused && [...new Set([focused.projectName, focused.name, focused.branch].filter(Boolean))].join(" · ");
   const Content = TABS[tab].component;
   const delivered = !more && hint?.target === tab ? hint : null;
@@ -189,7 +189,10 @@ export function StagedSidebar() {
               <Banner tone="error"><strong>{t("app.problems")}</strong>{state.pluginReady.problems.map((problem) => <div key={problem}>{problem}</div>)}</Banner>
             ) : null}
           </header>
-          <main className="stack sidebar-body">
+          {preset && <div hidden={!editingPreset}>
+            <PresetEditor preset={preset} onClose={() => { setPreset(null); refresh(); }} />
+          </div>}
+          {!editingPreset && <main className="stack sidebar-body">
             {error ? <Banner tone="error" action={<Button size="sm" onClick={refresh}>{t("app.retry")}</Button>}>{t("app.error", { error })}</Banner> : null}
             {pending ? <div className="empty row" role="status"><Spinner />{t("app.loading")}</div> : null}
             {more ? <section className="stack" aria-labelledby="sidebar-more-title">
@@ -204,12 +207,12 @@ export function StagedSidebar() {
               <Runs scope={scope} state={state} refresh={refresh} goTo={goTo} visible={showingRuns} hint={showingRuns ? delivered?.value ?? null : null}
                 hintId={showingRuns ? delivered?.id ?? null : null} consumeHint={consumeHint} />
             </div> : null}
-            {state && !more && tab !== "runs" ? <div id={PANEL_ID} role="tabpanel" aria-labelledby={`${PANEL_ID}-${tab}`}>
-              <GrantRequestContext.Provider value={tab === "approvals" ? grants : null}>
-                <Content scope={scope} state={state} refresh={refresh} goTo={goTo} hint={delivered?.value ?? null} hintId={delivered?.id ?? null} consumeHint={consumeHint} />
-              </GrantRequestContext.Provider>
+            {!more && tab !== "runs" && (state || tab === "approvals") ? <div id={PANEL_ID} role="tabpanel" aria-labelledby={`${PANEL_ID}-${tab}`}
+              className={tab === "approvals" ? "stack" : undefined}>
+              {tab === "approvals" && <GrantRequestContext.Provider value={grants}><GrantRequestList /></GrantRequestContext.Provider>}
+              {state && <Content scope={scope} state={state} refresh={refresh} goTo={goTo} hint={delivered?.value ?? null} hintId={delivered?.id ?? null} consumeHint={consumeHint} />}
             </div> : null}
-          </main>
+          </main>}
         </div>
       )}</SidebarBadges>
     </RefreshEpoch.Provider></ScopeLease.Provider>

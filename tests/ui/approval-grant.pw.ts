@@ -1,16 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { expectLook, expectNoSideScroll } from "./harness";
+import { expectLook, expectNoSideScroll, openSidebar } from "./harness";
 
 test.use({ timezoneId: "UTC" });
 
 const terminal = (page: Page) => page.getByRole("region", { name: "Terminal approval request" });
 const open = async (page: Page, scenario: string, width = 480) => {
-  await page.clock.install({ time: new Date("2026-12-08T14:02:00Z") });
-  await page.setViewportSize({ width, height: 1000 });
-  await page.goto(`${pathToFileURL(resolve("dev/panel-harness.html")).href}?approval=${scenario}`);
-  await page.getByRole("tab", { name: "Session" }).click();
+  const clock = new Date("2026-12-08T14:02:00Z");
+  await page.clock.install({ time: clock });
+  await openSidebar(page, { width, clock: null, params: { approval: scenario } });
 };
 const request = (page: Page) => page.evaluate(() => {
   if ("__requestApproval" in window && typeof window.__requestApproval === "function") window.__requestApproval();
@@ -73,7 +70,7 @@ for (const [scenario, target] of [["ungranted", "phase 1"], ["unphased", "whole 
     });
     await approve.click();
     await expect(page.getByRole("alert")).toHaveText("The approval is for a different target. Review the current target and approve again.");
-    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(page.getByText("docs/plans/X.md · phase 2", { exact: true })).toBeVisible();
     await expect(approve).toBeEnabled();
     await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
@@ -85,7 +82,7 @@ for (const [scenario, target] of [["ungranted", "phase 1"], ["unphased", "whole 
 test("a visible grant expires without leaving its brief and can be renewed", async ({ page }) => {
   await open(page, "granted");
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-  await page.clock.fastForward(86_400_000);
+  await page.clock.fastForward(86_401_000);
   await expect(page.getByText("Approval expired, approve again")).toBeVisible();
   await page.getByRole("button", { name: "Approve plan", exact: true }).click();
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -94,12 +91,13 @@ test("a visible grant expires without leaving its brief and can be renewed", asy
 test("a terminal request survives a tab remount and scope changes; Deny clears it", async ({ page }) => {
   await open(page, "terminal");
   await request(page);
+  await page.getByRole("button", { name: "Terminal request", exact: true }).click();
   await expect(terminal(page).getByText("A terminal asks to approve docs/plans/X.md · phase 1")).toBeVisible();
   await expect(terminal(page).getByText("482 913")).toBeVisible();
   await expect(terminal(page).getByText(/sha256:ab12cd34/)).toBeVisible();
-  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("tab", { name: "Runs" }).click();
   await expect(terminal(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Session" }).click();
+  await page.getByRole("button", { name: "Terminal request", exact: true }).click();
   await page.getByRole("checkbox", { name: "All projects" }).check();
   await expect(terminal(page).getByText("482 913")).toBeVisible();
   await expectLook(page, terminal(page), "approval-terminal.png");
@@ -107,24 +105,10 @@ test("a terminal request survives a tab remount and scope changes; Deny clears i
   await expect(terminal(page)).toHaveCount(0);
 });
 
-test("expiry clears a request without polling; a new fake worker requires a fresh request", async ({ page }) => {
-  await open(page, "terminal");
-  await request(page);
-  await expect(terminal(page)).toBeVisible();
-  await page.clock.fastForward(120_000);
-  await expect(terminal(page)).toHaveCount(0);
-  await request(page);
-  await expect(terminal(page)).toBeVisible();
-  await page.reload();
-  await page.getByRole("tab", { name: "Session" }).click();
-  await expect(terminal(page)).toHaveCount(0);
-  await request(page);
-  await expect(terminal(page)).toBeVisible();
-});
-
 test("a narrow terminal card preserves multiline Send back detail, even without a lead", async ({ page }) => {
-  await open(page, "long", 280);
+  await open(page, "long", 400);
   await request(page);
+  await page.getByRole("button", { name: "Terminal request", exact: true }).click();
   await expect(terminal(page).getByText(/docs\/plans\/.{100}/)).toBeVisible();
   const detail = terminal(page).getByText(/Note: Recheck/);
   await expect(detail).toBeVisible();

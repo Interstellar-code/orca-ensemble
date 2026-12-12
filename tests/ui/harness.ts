@@ -22,16 +22,16 @@ const panelFile = resolve("dev/panel-harness.html");
 
 /** Archive scenarios dev/fake-orca.js serves: 128 runs in pages of 50, none, a failing first or next page, a page that never
  * answers, a next page held until the key "g" is pressed, and three runs where one's workspace is gone. */
-export type ArchiveScenario = "paged" | "empty" | "initial-error" | "next-error" | "loading" | "hold-next" | "hold-error" | "workspace-missing";
+export type ArchiveScenario = "paged" | "empty" | "initial-error" | "next-error" | "loading" | "hold-next" | "hold-error" | "workspace-missing" | "scope";
 
 export const SIDEBAR_NOW = new Date("2026-12-08T17:00:00Z");
 export const SIDEBAR_WIDTHS = [400, 480, 560] as const;
 
 export async function openSidebar(page: Page, {
-  tab = "Runs", scenario = "runs-none", width = 480, theme = "dark", params = {}, waitUntilReady = true,
-}: { tab?: "Overview" | "Inbox" | "Approvals" | "Runs" | "Teams" | "History"; scenario?: string; width?: number; theme?: "dark" | "light"; params?: Record<string, string>; waitUntilReady?: boolean } = {}): Promise<void> {
+  tab = "Runs", scenario = "runs-none", width = 480, theme = "dark", params = {}, waitUntilReady = true, clock = SIDEBAR_NOW,
+}: { tab?: "Overview" | "Inbox" | "Approvals" | "Runs" | "Teams" | "History"; scenario?: string; width?: number; theme?: "dark" | "light"; params?: Record<string, string>; waitUntilReady?: boolean; clock?: Date | null } = {}): Promise<void> {
   if (!existsSync(panelFile)) throw new Error("dev/panel-harness.html is missing: run npm run test:ui, which builds it first.");
-  await page.clock.setFixedTime(SIDEBAR_NOW);
+  if (clock) await page.clock.setFixedTime(clock);
   await page.setViewportSize({ width, height: 1000 });
   const url = pathToFileURL(panelFile);
   url.search = new URLSearchParams({ ...params, sidebar: scenario, theme }).toString();
@@ -51,28 +51,18 @@ export async function openArchive(page: Page, scenario: ArchiveScenario = "paged
   await openSidebar(page, { tab: "History", scenario: "shell-stubs", width, params: { archive: scenario } });
 }
 
-export type SessionScenario = "none" | "all-ended" | "scope" | "scope-paged" | "sibling";
-
-/** Opens the panel harness on its Session tab with no open sessions (dev/fake-orca.js, ?session=). */
-export async function openSession(page: Page, scenario: SessionScenario, selectTab = true, archive = scenario === "scope" ? "scope" : ""): Promise<void> {
-  if (!existsSync(panelFile)) throw new Error("dev/panel-harness.html is missing: run npm run test:ui, which builds it first.");
-  await page.clock.setFixedTime(new Date("2026-12-08T17:00:00Z"));
-  await page.setViewportSize({ width: 480, height: 1000 });
-  await page.goto(`${pathToFileURL(panelFile).href}?session=${scenario}${archive ? `&archive=${archive}` : ""}`);
-  if (selectTab) await page.getByRole("tab", { name: "Session" }).click();
-}
-
 export async function setFocus(page: Page, focus: "main" | "feature" | "other" | "none"): Promise<void> {
   await page.evaluate((value) => {
     const harness = window as unknown as { __setFocus(value: string): void };
     harness.__setFocus(value);
   }, focus);
-  if (focus === "none") await expect(page.locator(".stick .tiny.muted.ellipsis")).toHaveCount(0);
-  else await expect(page.getByText(new RegExp(`· ${focus} · main$`))).toBeVisible();
+  const label = page.locator(".sidebar-project");
+  if (focus === "none") await expect(label).toHaveCount(0);
+  else await expect(label).toHaveText({ main: "web · main", feature: "web · feature · main", other: "support · other · main" }[focus]);
 }
 
 /** Compares a part of the page with its screenshot reference; macOS only, since fonts and rendering differ per OS. */
-export async function expectLook(page: Page, target: Locator, name: string): Promise<void> {
+export async function expectLook(page: Page, target: Locator, name: string | string[]): Promise<void> {
   if (process.platform !== "darwin") return;
   await page.mouse.move(0, 0);
   await expect(target).toHaveScreenshot(name);

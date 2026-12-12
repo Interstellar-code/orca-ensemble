@@ -1,0 +1,24 @@
+- tabpanel "Approvals 2":
+  - heading /2 waiting · oldest \d+ min ago/ [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Keyboard focus disappears/:
+    - strong: Decision
+    - text: /· Support › Route waiting \d+ min/
+    - strong: /#\d+ Keyboard focus disappears/
+    - text: Which kind of bug is it? route
+    - button "Answer yes"
+    - button "Answer no"
+  - article /#\d+ Improve keyboard navigation/:
+    - strong: Route
+    - text: · Intake waiting 5 min
+    - strong: /#\d+ Improve keyboard navigation/
+    - text: No route matched this item. Route destination
+    - combobox "Route destination":
+      - option "Choose a destination" [selected]
+      - option "Development › Planning"
+      - option "Support › Triage"
+    - button "Pick a route" [disabled]

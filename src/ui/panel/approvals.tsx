@@ -4,10 +4,9 @@ import { t } from "../i18n";
 import { Banner, Button, Chip, Empty, FilterPills, Spinner, useNow } from "../kit";
 import { call, callOwner } from "../orca";
 import { agoText } from "../run/common";
-import { ApprovalActions, ApprovalResultNotice, type ActionOutcome } from "./approval-actions";
+import { ApprovalActions, ApprovalResultNotice, TakeOverNotice, type ActionOutcome } from "./approval-actions";
 import { ApprovalCard, type ApprovalPolicy } from "./approval-card";
 import { readApprovals, useApprovals } from "./approvals-data";
-import { GrantRequestList } from "./grant-card";
 import { selectorOf, type TabProps } from "./tabs";
 import { ScopeLease } from "./use-polled";
 
@@ -30,14 +29,17 @@ export function ComingUpList({ entries, total, open, onToggle }: { entries: Comi
     <div><Chip on={open} pressed={open} onClick={onToggle}>{t("approvals.comingUp.title")}</Chip></div>
     {open && <>
       <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {shown.map(({ item, gate, gateKind, after, uncertain, run }) => <li className="card stack" key={`${item.id}:${gate}`} style={{ overflowWrap: "anywhere" }}>
-          <strong>{item.label} · {item.title}</strong>
-          <span className="small muted">{t(`approvals.kinds.${gateKind}`)} · {gate}</span>
-          <span className="small muted">{after !== null
-            ? t(uncertain ? "approvals.comingUp.mayReachAfter" : "approvals.comingUp.after", { stage: after })
-            : t(uncertain ? "approvals.comingUp.mayReach" : "approvals.comingUp.reaches")}</span>
-          {run && <span className="tiny muted">{t("approvals.comingUp.progress", { team: run.team ?? run.id, ...run.progress })}</span>}
-        </li>)}
+        {shown.map(({ item, gate, gateKind, after, uncertain, run }) => {
+          const kind = t(`approvals.kinds.${gateKind}`);
+          return <li className="card stack" key={`${item.id}:${gate}`} style={{ overflowWrap: "anywhere" }}>
+            <strong>{item.label} · {item.title}</strong>
+            <span className="small muted">{kind}{gate !== kind && ` · ${gate}`}</span>
+            <span className="small muted">{after !== null
+              ? t(uncertain ? "approvals.comingUp.mayReachAfter" : "approvals.comingUp.after", { stage: after })
+              : t(uncertain ? "approvals.comingUp.mayReach" : "approvals.comingUp.reaches")}</span>
+            {run && <span className="tiny muted">{t("approvals.comingUp.progress", { team: run.team ?? run.id, ...run.progress })}</span>}
+          </li>;
+        })}
       </ul>
       {total > shown.length && <span className="tiny muted">{t("approvals.comingUp.more", { extra: total - shown.length })}</span>}
     </>}
@@ -46,11 +48,22 @@ export function ComingUpList({ entries, total, open, onToggle }: { entries: Comi
 
 export function ApprovalsTab(props: TabProps) {
   const { scope } = props;
+  return !scope.ready ? null : selectorOf(scope)
+    ? <ApprovalQueue key={scope.allProjects ? "all" : `project:${scope.projectId}`} {...props} />
+    : <UnscopedApprovals hint={props.hint} hintId={props.hintId} consumeHint={props.consumeHint} />;
+}
+
+function UnscopedApprovals({ hint, hintId, consumeHint }: Pick<TabProps, "hint" | "hintId" | "consumeHint">) {
+  const [unresolved, setUnresolved] = useState(false);
+  const card = typeof hint === "object" ? hint?.card : undefined;
+  useLayoutEffect(() => {
+    if (!card || hintId === null) return;
+    setUnresolved(true);
+    consumeHint(hintId);
+  }, [card, hintId, consumeHint]);
   return <div className="stack">
-    <GrantRequestList />
-    {scope.ready && (selectorOf(scope)
-      ? <ApprovalQueue key={scope.allProjects ? "all" : `project:${scope.projectId}`} {...props} />
-      : <Empty icon="folder">{t("app.noFocusedProject")}</Empty>)}
+    <Empty icon="folder">{t("app.noFocusedProject")}</Empty>
+    {unresolved && <Banner tone="warn">{t("approvals.hintUnresolved")}</Banner>}
   </div>;
 }
 
@@ -68,6 +81,7 @@ function ApprovalQueue({ scope, refresh, hint, hintId, consumeHint }: TabProps) 
   const [resolution, setResolution] = useState<{ lease: AbortSignal; id: number; card: Card | null }>();
   const target = useRef<HTMLElement>(null);
   const active = useRef(hintId);
+  const attempted = useRef<{ lease: AbortSignal; id: number }>(null);
   useLayoutEffect(() => {
     active.current = hintId;
     return () => { active.current = null; };
@@ -75,19 +89,19 @@ function ApprovalQueue({ scope, refresh, hint, hintId, consumeHint }: TabProps) 
 
   useEffect(() => {
     if (!hintCard || hintId === null || !lease || lease.aborted) return;
-    setFilter("all");
+    if (attempted.current?.lease === lease && attempted.current.id === hintId) return;
     const selector = selectorOf(scope);
     if (!selector || (!view && !error)) return;
-    let cancelled = false;
+    attempted.current = { lease, id: hintId };
+    setFilter("all");
     const finish = (card: Card | null) => {
-      if (!cancelled && !lease.aborted && active.current === hintId) setResolution({ lease, id: hintId, card });
+      if (!lease.aborted && active.current === hintId) setResolution({ lease, id: hintId, card });
     };
     const visible = view?.cards.find(({ id }) => id === hintCard);
     if (visible) finish(visible);
     else void readApprovals(selector, { filter: "all", cardId: hintCard }).then((result) => {
       finish(result.cards.find(({ id }) => id === hintCard) ?? null);
     }, () => finish(null));
-    return () => { cancelled = true; };
   }, [hintCard, hintId, lease, scope, view, error]);
 
   const handled = resolution && resolution.lease === lease && (hintId === null || resolution.id === hintId) ? resolution : null;
@@ -157,9 +171,14 @@ function ApprovalQueue({ scope, refresh, hint, hintId, consumeHint }: TabProps) 
   const header = incomplete || error ? t("approvals.countUnavailable") : !view ? t("approvals.loading")
     : waiting === 0 && view.counts.byFilter.all === 0 ? t("approvals.empty")
       : oldest ? t("approvals.waitingOldest", { count: waiting, age: agoText(oldest, now) }) : t("approvals.waiting", { count: waiting });
+  const last = view?.last;
+  const result = outcome?.lease === lease ? outcome.result : undefined;
+  const alreadyShown = result?.ok && !!result.worktreePath && result.last?.actionId === last?.actionId;
   return <section className="stack">
-    {view?.last && <UndoBanner last={view.last} onUndo={() => void undo(view.last!)} busy={undoing} />}
-    {outcome && outcome.lease === lease && <ApprovalResultNotice result={outcome.result} />}
+    {last && (last.worktreePath
+      ? !alreadyShown && <TakeOverNotice key={last.actionId} message={last.message} path={last.worktreePath} workspaceId={last.workspaceId} />
+      : <UndoBanner last={last} onUndo={() => void undo(last)} busy={undoing} />)}
+    {result && <ApprovalResultNotice result={result} />}
     <h2 className="h2" title={t("approvals.countDefinition")}>{header}</h2>
     <div role="group" aria-label={t("approvals.filters.label")}>
       <FilterPills value={filter} options={filters.map((value) => ({ value, label: t(`approvals.filters.${value}`) }))} onChange={select} />

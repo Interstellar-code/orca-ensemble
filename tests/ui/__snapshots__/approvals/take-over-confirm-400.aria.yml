@@ -1,0 +1,5 @@
+- 'group /Take over #\d+ Export to CSV\? Conductor will stop its run and leave the worktree for you\./':
+  - status:
+    - text: "/Take over #\\d+ Export to CSV\\? Conductor will stop its run and leave the worktree for you\\./"
+    - button "Take over"
+    - button "Cancel"

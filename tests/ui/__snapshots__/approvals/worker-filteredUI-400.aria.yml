@@ -1,0 +1,10 @@
+- tabpanel "Approvals 2":
+  - heading "2 waiting · oldest 3 h ago" [level=2]
+  - group "Filter approvals":
+    - button "All"
+    - button "Plans"
+    - button "UI" [pressed]
+    - button "Escalations"
+  - text: No approvals match this filter.
+  - button "Show all"
+  - button "Coming up"

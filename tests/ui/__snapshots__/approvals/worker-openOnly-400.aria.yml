@@ -1,0 +1,12 @@
+- tabpanel "Approvals":
+  - heading "0 waiting" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Update the workstream/:
+    - strong: Escalation
+    - text: · Development › Build waiting 4 h
+    - strong: /#\d+ Update the workstream/
+    - text: The flow has validation problems.

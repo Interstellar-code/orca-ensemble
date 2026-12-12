@@ -9,7 +9,8 @@ import { overviewOf } from "../src/ui/run/common";
 import { PresetEditor } from "../src/ui/panel/preset-editor";
 import { TeamsTab } from "../src/ui/panel/teams";
 import { StagedSidebar } from "../src/ui/panel/staged-shell";
-import { ApprovalCardCompact } from "../src/ui/panel/approval-card";
+import { ApprovalCard as ApprovalCardView, ApprovalCardCompact, type ApprovalPolicy } from "../src/ui/panel/approval-card";
+import { ApprovalActions, ApprovalResultNotice, type ActionOutcome } from "../src/ui/panel/approval-actions";
 import { ApprovalsTab } from "../src/ui/panel/approvals";
 import { readApprovals } from "../src/ui/panel/approvals-data";
 import { GrantRequestContext, GrantRequestList, useGrantRequests } from "../src/ui/panel/grant-card";
@@ -33,6 +34,8 @@ const harness = window as Window & {
   __mountSidebar?: () => void;
   __hintApproval?: (card: string) => number;
   __consumedApprovalHints?: number[];
+  __setApprovalHintProject?: (focused: boolean) => void;
+  __refreshApprovalHints?: () => void;
 };
 const stateOf = (run: RunDetail): AppState => {
   const path = "/project/settings";
@@ -115,15 +118,18 @@ function SessionDriver({ mountSidebar }: { mountSidebar(): void }) {
   </section>;
 }
 
-const hintScope: PanelScope = { ready: true, allProjects: false, projectId: "project", workspacePath: "/project/settings" };
 const consumedHints: number[] = [];
 function ApprovalHintDriver() {
-  const [lease] = useState(() => new AbortController());
+  const [focus, setFocus] = useState(() => ({ lease: new AbortController(), focused: true }));
   const [state, setState] = useState<AppState>();
   const [card, setCard] = useState<ApprovalCard>();
   const [hint, setHint] = useState<{ card: string; id: number }>();
   const [epoch, setEpoch] = useState(0);
   const nextId = useRef(0);
+  const [result, setResult] = useState<ActionOutcome>();
+  const policyCase = new URLSearchParams(location.search).get("approvalPolicy") === "1";
+  const scope: PanelScope = { ready: true, allProjects: false, projectId: focus.focused ? "project" : null, workspacePath: focus.focused ? "/project/settings" : null };
+  const refresh = () => setEpoch((epoch) => epoch + 1);
 
   const send = (card: string) => {
     const id = ++nextId.current;
@@ -133,23 +139,39 @@ function ApprovalHintDriver() {
   useEffect(() => {
     harness.__hintApproval = send;
     harness.__consumedApprovalHints = consumedHints;
+    harness.__setApprovalHintProject = (focused) => setFocus((current) => current.focused === focused ? current : { lease: new AbortController(), focused });
+    harness.__refreshApprovalHints = refresh;
     void call("state").then(setState);
     void readApprovals({ projectId: "project" }, { filter: "all", limit: 1 }).then((view) => setCard(view.cards[0]), () => {});
-    return () => { lease.abort(); delete harness.__hintApproval; };
-  }, [lease]);
+  }, []);
+  useEffect(() => () => focus.lease.abort(), [focus.lease]);
 
   return <div className="stack pad">
-    {card && <ApprovalCardCompact card={card} now={Date.now()} onOpen={() => send(card.id)} />}
-    {state && <ScopeLease.Provider value={lease.signal}><RefreshEpoch.Provider value={epoch}>
-      <ApprovalsTab scope={hintScope} state={state} refresh={() => setEpoch((epoch) => epoch + 1)}
+    {card && !policyCase && <ApprovalCardCompact card={card} now={Date.now()} onOpen={() => send(card.id)} />}
+    {state && <ScopeLease.Provider value={focus.lease.signal}><RefreshEpoch.Provider value={epoch}>
+      {policyCase && card ? <PolicyExample card={card} scope={scope} onResult={setResult} /> :
+      <ApprovalsTab scope={scope} state={state} refresh={refresh}
         goTo={(_target, hint) => { if (typeof hint === "object") send(hint.card); }}
         hint={hint ? { card: hint.card } : null} hintId={hint?.id ?? null}
         consumeHint={(id) => {
           consumedHints.push(id);
           setHint((current) => current?.id === id ? undefined : current);
-        }} />
+        }} />}
+      {result && <ApprovalResultNotice result={result} />}
     </RefreshEpoch.Provider></ScopeLease.Provider>}
   </div>;
+}
+
+function PolicyExample({ card, scope, onResult }: { card: ApprovalCard; scope: PanelScope; onResult(result: ActionOutcome): void }) {
+  const [handedOff, setHandedOff] = useState(false);
+  const policy: ApprovalPolicy = ({ name }) => name === "retry"
+    ? { kind: "handoff", goTo: () => setHandedOff(true) }
+    : { kind: "disabled", reason: "Unavailable in this example" };
+  return <>
+    <ApprovalCardView card={card} now={Date.now()} policy={policy}
+      renderActions={(policy) => <ApprovalActions card={card} scope={scope} policy={policy} onResult={onResult} />} />
+    {handedOff && <p role="status">Handed off to Approvals</p>}
+  </>;
 }
 
 if (harness.__setPanelRun) {

@@ -1,0 +1,11 @@
+- tabpanel "Approvals":
+  - status:
+    - text: Plan approved You can undo this until the next block starts.
+    - button "Undo"
+  - heading "Nothing waiting on you" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - text: New approvals show up here, oldest first.

@@ -1,0 +1,14 @@
+- tabpanel "Approvals 1":
+  - heading "1 waiting · oldest 1 h ago" [level=2]
+  - group "Filter approvals":
+    - button "All" [pressed]
+    - button "Plans"
+    - button "UI"
+    - button "Escalations"
+  - article /#\d+ Export to PDF/:
+    - strong: Release gate
+    - text: · Support › Release gate waiting 1 h
+    - strong: /#\d+ Export to PDF/
+    - text: Release gate Continues to Patch released, the end of the flow
+    - button "Approve"
+    - button "Send back"

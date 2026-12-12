@@ -20,19 +20,21 @@ export function ApprovalActions({ card, scope, policy, onResult, open }: {
   const [sendBack, setSendBack] = useState(false);
   const [note, setNote] = useState("");
   const [route, setRoute] = useState("");
+  const [takeOverRevision, setTakeOverRevision] = useState<string>();
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const destination = route === "" ? undefined : card.route?.choices[Number(route)];
 
   const dispatch = async (action: ApprovalAction) => {
     if (inFlight.current || !action.enabled || policy(action).kind !== "dispatch") return;
-    if (action.name === "take-over" && !window.confirm(t("approvals.actions.takeOverConfirm", { title: card.title }))) return;
+    if (action.name === "take-over" && takeOverRevision !== card.revision) return;
     const changes = note.trim();
     if (action.name === "send-back" && !changes || action.name === "route" && !destination) return;
     const selector = selectorOf(scope);
     if (!selector || !lease || lease.aborted) return;
     const ref = { ...selector, cardId: card.id, revision: card.revision };
     inFlight.current = true;
+    setTakeOverRevision(undefined);
     setBusy(true);
     let result: ActionOutcome;
     try {
@@ -64,6 +66,10 @@ export function ApprovalActions({ card, scope, policy, onResult, open }: {
   };
 
   const sendBackAction = card.actions.find(({ name }) => name === "send-back");
+  const takeOverAction = takeOverRevision === card.revision
+    ? card.actions.find((action) => action.name === "take-over" && action.enabled && policy(action).kind === "dispatch")
+    : undefined;
+  const takeOverPrompt = takeOverAction && t("approvals.actions.takeOverConfirm", { title: card.title });
   return <>
     {card.route && card.actions.some((action) => action.name === "route" && action.enabled && policy(action).kind === "dispatch") &&
       <Field label={t("approvals.actions.destination")}>
@@ -76,19 +82,33 @@ export function ApprovalActions({ card, scope, policy, onResult, open }: {
       {card.actions.map((action, index) => {
         const disposition = policy(action);
         const why = !action.enabled ? action.why : disposition.kind === "disabled" ? disposition.reason : null;
-        const disabled = busy || !action.enabled || disposition.kind === "disabled" ||
+        const disabled = busy || !!takeOverAction || !action.enabled || disposition.kind === "disabled" ||
           (disposition.kind === "dispatch" && action.name === "route" && !destination);
         return <span key={action.name} className="stack" style={index === 0 ? { flex: 1 } : undefined}>
           <Button size="sm" variant={index === 0 ? "primary" : undefined} block={index === 0} disabled={disabled} onClick={() => {
             if (disposition.kind === "handoff") disposition.goTo();
             else if (action.name === "send-back") setSendBack(true);
-            else void dispatch(action);
+            else if (action.name === "take-over") {
+              setSendBack(false);
+              setTakeOverRevision(card.revision);
+            } else void dispatch(action);
           }}>{approvalActionLabel(card, action)}</Button>
           {why && <span className="tiny muted">{why}</span>}
         </span>;
       })}
       {open}
     </div>
+    {takeOverAction && <div role="group" aria-label={takeOverPrompt}>
+      <Banner tone="warn">
+        <div className="stack">
+          <span>{takeOverPrompt}</span>
+          <div className="row wrap">
+            <Button size="sm" variant="danger" onClick={() => void dispatch(takeOverAction)}>{t("approvals.actions.take-over")}</Button>
+            <Button size="sm" onClick={() => setTakeOverRevision(undefined)}>{t("approvals.actions.cancel")}</Button>
+          </div>
+        </div>
+      </Banner>
+    </div>}
     {sendBack && sendBackAction && policy(sendBackAction).kind === "dispatch" && <form className="stack" onSubmit={(event) => {
       event.preventDefault();
       void dispatch(sendBackAction);
@@ -109,7 +129,8 @@ export function ApprovalResultNotice({ result }: { result: ActionOutcome }) {
   const confirmation = result.briefConfirmation;
   const partial = confirmation && (!confirmation.saved || !confirmation.notified || !confirmation.started);
   return <div className="stack" role="status">
-    {result.worktreePath ? <TakeOverNotice key={result.last?.actionId ?? result.worktreePath} result={result} path={result.worktreePath} /> :
+    {result.worktreePath ? <TakeOverNotice key={result.last?.actionId ?? result.worktreePath} message={result.message}
+      path={result.worktreePath} workspaceId={result.workspaceId} cleanupFailures={result.cleanupFailures} /> :
       <Banner tone={partial ? "warn" : "info"}>{confirmation ? [
         t(confirmation.saved ? "approvals.briefResult.saved" : "approvals.briefResult.notSaved"),
         t(confirmation.notified ? "approvals.briefResult.notified" : "approvals.briefResult.notNotified"),
@@ -118,7 +139,9 @@ export function ApprovalResultNotice({ result }: { result: ActionOutcome }) {
   </div>;
 }
 
-function TakeOverNotice({ result, path }: { result: Extract<ApprovalResult, { ok: true }>; path: string }) {
+export function TakeOverNotice({ message, path, workspaceId, cleanupFailures }: {
+  message: string; path: string; workspaceId?: string; cleanupFailures?: string[];
+}) {
   const lease = useContext(ScopeLease);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ error: boolean; message: string }>();
@@ -127,7 +150,7 @@ function TakeOverNotice({ result, path }: { result: Extract<ApprovalResult, { ok
     setBusy(true);
     setStatus(undefined);
     try {
-      const response = await call("openWorktree", { workspaceId: result.workspaceId, path });
+      const response = await call("openWorktree", { workspaceId, path });
       if (!response.ok) setStatus({ error: true, message: t("approvals.takeOver.openFailed", { error: response.error }) });
     } catch (error) {
       setStatus({ error: true, message: t("approvals.takeOver.openFailed", { error: error instanceof Error ? error.message : String(error) }) });
@@ -143,11 +166,11 @@ function TakeOverNotice({ result, path }: { result: Extract<ApprovalResult, { ok
       setStatus({ error: true, message: t("approvals.takeOver.copyFailed") });
     }
   };
-  const failures = result.cleanupFailures ?? [];
-  return <Banner tone={failures.length ? "warn" : "info"}>
+  const partial = !!cleanupFailures?.length;
+  return <Banner tone={partial ? "warn" : "info"}>
     <div className="stack">
-      <strong>{result.message}</strong>
-      {failures.length > 0 && <span>{t("approvals.takeOver.cleanup")} {failures.join("; ")}</span>}
+      <strong>{message}</strong>
+      {partial && <span>{t("approvals.takeOver.cleanup")} {cleanupFailures.join("; ")}</span>}
       <span>{t("approvals.takeOver.worktree")}: <code>{path}</code></span>
       <span className="row wrap">
         <Button size="sm" disabled={busy} onClick={() => void open()}>{t("approvals.takeOver.openEditor")}</Button>
