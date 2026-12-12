@@ -1,15 +1,21 @@
 // The panel's Teams tab at sidebar width, against a fake worker: one team file and two presets. Rename the file's team
 // with window.__renameFile("New name") to see the list follow without a reload; presets rename through the real UI.
-// Real panel: ?run=outcome-done selects Session; ?archive=next-error selects History worker fixtures.
-// ?sidebar= selects the separately staged sidebar, with scenarios served by fake-orca.js.
-import { useState } from "react";
+// Panel scenarios use the production mount and fake-orca.js; only explicit driver modes replace the mount.
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { AppState, RunDetail } from "../src/shared/views";
+import type { AppState, ApprovalCard, RunDetail } from "../src/shared/views";
 import type { Team } from "../src/shared/team";
 import { overviewOf } from "../src/ui/run/common";
 import { PresetEditor } from "../src/ui/panel/preset-editor";
 import { TeamsTab } from "../src/ui/panel/teams";
 import { StagedSidebar } from "../src/ui/panel/staged-shell";
+import { ApprovalCardCompact } from "../src/ui/panel/approval-card";
+import { ApprovalsTab } from "../src/ui/panel/approvals";
+import { readApprovals } from "../src/ui/panel/approvals-data";
+import { GrantRequestContext, GrantRequestList, useGrantRequests } from "../src/ui/panel/grant-card";
+import type { PanelScope } from "../src/ui/panel/tabs";
+import { RefreshEpoch, ScopeLease } from "../src/ui/panel/use-polled";
+import { call } from "../src/ui/orca";
 
 const team = (name: string): Team => ({ version: 1, name, goal: "", mode: "auto", lead: { agent: "claude", model: undefined, effort: undefined }, roles: [], candidates: [{ name: "claude", agent: "claude", model: "sonnet", effort: undefined, notes: "" }] });
 const store = {
@@ -21,7 +27,13 @@ const listeners = new Set<() => void>();
   store.files = store.files.map((entry) => ({ ...entry, title: name, team: team(name) }));
 };
 
-const harness = window as Window & { __setPanelRun?: (stateOf: (run: RunDetail) => AppState) => void };
+const harness = window as Window & {
+  __setPanelRun?: (stateOf: (run: RunDetail) => AppState) => void;
+  __panelDriverMounted?: boolean;
+  __mountSidebar?: () => void;
+  __hintApproval?: (card: string) => number;
+  __consumedApprovalHints?: number[];
+};
 const stateOf = (run: RunDetail): AppState => {
   const path = "/project/settings";
   return {
@@ -95,10 +107,68 @@ function App() {
   );
 }
 
+function SessionDriver({ mountSidebar }: { mountSidebar(): void }) {
+  const grants = useGrantRequests();
+  return <section aria-label="Session" className="stack pad">
+    <GrantRequestContext.Provider value={grants}><GrantRequestList /></GrantRequestContext.Provider>
+    <button type="button" className="btn" onClick={mountSidebar}>Mount Sidebar</button>
+  </section>;
+}
+
+const hintScope: PanelScope = { ready: true, allProjects: false, projectId: "project", workspacePath: "/project/settings" };
+const consumedHints: number[] = [];
+function ApprovalHintDriver() {
+  const [lease] = useState(() => new AbortController());
+  const [state, setState] = useState<AppState>();
+  const [card, setCard] = useState<ApprovalCard>();
+  const [hint, setHint] = useState<{ card: string; id: number }>();
+  const [epoch, setEpoch] = useState(0);
+  const nextId = useRef(0);
+
+  const send = (card: string) => {
+    const id = ++nextId.current;
+    setHint({ card, id });
+    return id;
+  };
+  useEffect(() => {
+    harness.__hintApproval = send;
+    harness.__consumedApprovalHints = consumedHints;
+    void call("state").then(setState);
+    void readApprovals({ projectId: "project" }, { filter: "all", limit: 1 }).then((view) => setCard(view.cards[0]), () => {});
+    return () => { lease.abort(); delete harness.__hintApproval; };
+  }, [lease]);
+
+  return <div className="stack pad">
+    {card && <ApprovalCardCompact card={card} now={Date.now()} onOpen={() => send(card.id)} />}
+    {state && <ScopeLease.Provider value={lease.signal}><RefreshEpoch.Provider value={epoch}>
+      <ApprovalsTab scope={hintScope} state={state} refresh={() => setEpoch((epoch) => epoch + 1)}
+        goTo={(_target, hint) => { if (typeof hint === "object") send(hint.card); }}
+        hint={hint ? { card: hint.card } : null} hintId={hint?.id ?? null}
+        consumeHint={(id) => {
+          consumedHints.push(id);
+          setHint((current) => current?.id === id ? undefined : current);
+        }} />
+    </RefreshEpoch.Provider></ScopeLease.Provider>}
+  </div>;
+}
+
 if (harness.__setPanelRun) {
   harness.__setPanelRun(stateOf);
-  if (new URLSearchParams(location.search).has("sidebar")) {
-    createRoot(document.getElementById("root")!).render(<StagedSidebar />);
+  const params = new URLSearchParams(location.search);
+  if (params.get("grantCutover") === "1") {
+    harness.__panelDriverMounted = true;
+    const element = document.getElementById("root")!;
+    const session = createRoot(element);
+    const mountSidebar = () => {
+      delete harness.__mountSidebar;
+      session.unmount();
+      createRoot(element).render(<StagedSidebar />);
+    };
+    harness.__mountSidebar = mountSidebar;
+    session.render(<SessionDriver mountSidebar={mountSidebar} />);
+  } else if (params.get("approvalHintDriver") === "1") {
+    harness.__panelDriverMounted = true;
+    createRoot(document.getElementById("root")!).render(<ApprovalHintDriver />);
   }
 } else {
   Object.assign(window, { orca: teamsHost });

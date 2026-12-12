@@ -7,6 +7,7 @@ import { agoText } from "../run/common";
 import { ApprovalActions, ApprovalResultNotice, type ActionOutcome } from "./approval-actions";
 import { ApprovalCard, type ApprovalPolicy } from "./approval-card";
 import { readApprovals, useApprovals } from "./approvals-data";
+import { GrantRequestList } from "./grant-card";
 import { selectorOf, type TabProps } from "./tabs";
 import { ScopeLease } from "./use-polled";
 
@@ -45,9 +46,12 @@ export function ComingUpList({ entries, total, open, onToggle }: { entries: Comi
 
 export function ApprovalsTab(props: TabProps) {
   const { scope } = props;
-  if (!scope.ready) return null;
-  if (!selectorOf(scope)) return <Empty icon="folder">{t("app.noFocusedProject")}</Empty>;
-  return <ApprovalQueue key={scope.allProjects ? "all" : `project:${scope.projectId}`} {...props} />;
+  return <div className="stack">
+    <GrantRequestList />
+    {scope.ready && (selectorOf(scope)
+      ? <ApprovalQueue key={scope.allProjects ? "all" : `project:${scope.projectId}`} {...props} />
+      : <Empty icon="folder">{t("app.noFocusedProject")}</Empty>)}
+  </div>;
 }
 
 function ApprovalQueue({ scope, refresh, hint, hintId, consumeHint }: TabProps) {

@@ -1,7 +1,7 @@
-import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ApprovalView, GrantRequestView, LeadView, OwnerResult } from "../../shared/views";
 import { t } from "../i18n";
-import { Badge, Button } from "../kit";
+import { Badge, Button, useNow } from "../kit";
 import { call, callOwner, onChanged, orca } from "../orca";
 
 type PlanGrant = Extract<ApprovalView, { kind: "plan" }>;
@@ -204,50 +204,35 @@ export function useGrantRequests(): GrantRequestState {
   return { requests, pending, errors, refresh, deny };
 }
 
-/** Read once for the owning surface; the card and a future badge can share this result. The request belongs to the worker, not a project or tab. */
-export function usePendingGrantRequests() {
-  const [requests, setRequests] = useState<GrantRequestView[]>([]);
-  useEffect(() => {
-    let lastRead = 0;
-    const read = () => {
-      const id = ++lastRead;
-      void callOwner("pendingGrants", {}).then((open) => {
-        if (id === lastRead) setRequests(open);
-      }, () => {
-        if (id === lastRead) setRequests([]);
-      });
-    };
-    const unsub = onChanged(read);
-    read();
-    return () => { ++lastRead; unsub(); };
-  }, []);
-  return requests;
+export function GrantRequestList() {
+  const grants = useContext(GrantRequestContext);
+  return grants?.requests.map((request) => <TerminalRequestCard key={request.requestId} request={request}
+    busy={grants.pending.has(request.requestId)} error={grants.errors.get(request.requestId)}
+    onDeny={() => void grants.deny(request.requestId)} />);
 }
 
-export function TerminalRequestCard({ request }: { request: GrantRequestView }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const deny = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const result = await callOwner("denyGrantRequest", { requestId: request.requestId });
-      if (!result.ok) setError(result.error);
-    } catch {
-      setError(t("app.approval.actionFailed"));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const action = t(`app.approval.actions.${request.action}`);
+export function TerminalRequestCard({ request, busy, error, onDeny }: {
+  request: GrantRequestView; busy: boolean; error?: string; onDeny(): void;
+}) {
+  const now = useNow(1000);
+  const seconds = Math.max(0, Math.ceil((Date.parse(request.expiresAt) - now) / 1000));
+  const key = `app.approval.actions.${request.action}`;
+  const action = t(key);
+  if (!seconds) return null;
   return (
     <section className="card stack" aria-label={t("app.approval.terminalLabel")} style={wrapText}>
-      <strong>{t("app.approval.terminalTitle", { action, target: request.target })}</strong>
+      <strong>{action === key ? t("approvals.grant.unrecognisedAction", { action: request.action, target: request.target })
+        : t("app.approval.terminalTitle", { action, target: request.target })}</strong>
       <span className="small muted" style={{ whiteSpace: "pre-wrap" }}>{request.detail}</span>
       <div className="row wrap between">
-        <span className="small">{t("app.approval.code")} <code>{request.code.slice(0, 3)} {request.code.slice(3)}</code></span>
-        <Button size="sm" disabled={busy} onClick={() => void deny()}>{t("app.approval.deny")}</Button>
+        <span className="small">{t("app.approval.code")} <code>
+          {[request.code.slice(0, 3), request.code.slice(3)].map((group, index) => <span key={index}>
+            {index === 1 ? " " : null}{Array.from(group, (digit, position) => <span key={position}>{digit}</span>)}
+          </span>)}
+        </code></span>
+        <Button size="sm" disabled={busy} onClick={onDeny}>{t("app.approval.deny")}</Button>
       </div>
+      <span className="tiny muted">{t("approvals.grant.expires", { count: seconds })}</span>
       {error ? <span className="small bad" role="alert">{error}</span> : null}
     </section>
   );

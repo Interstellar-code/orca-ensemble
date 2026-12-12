@@ -1,6 +1,7 @@
+import { t } from "../i18n";
+import { Button } from "../kit";
 import type { TabProps } from "./tabs";
 
-/** F11.2 supplies the code-free indicator at joint activation. */
-export function GrantBadge(_props: Pick<TabProps, "goTo">) {
-  return null;
+export function GrantBadge({ visible, goTo }: Pick<TabProps, "goTo"> & { visible: boolean }) {
+  return visible ? <Button size="sm" onClick={() => goTo("approvals")}>{t("approvals.grant.badge")}</Button> : null;
 }
