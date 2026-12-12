@@ -643,6 +643,125 @@ export const STRINGS = {
     "noWorkspace": "Focus a workspace to start or adopt agents."
    }
   },
+  // approvals.* — the sidebar queue, owner actions and terminal requests.
+  "approvals": {
+   "waiting": "{{count}} waiting",
+   "waitingOldest": "{{count}} waiting · oldest {{age}}",
+   "countDefinition": "Waiting on you counts actionable briefs, plan, release and other gates, escalations, decisions and routes.",
+   "filters": {
+    "label": "Filter approvals",
+    "all": "All",
+    "plans": "Plans",
+    "ui": "UI",
+    "escalations": "Escalations"
+   },
+   "loading": "Loading approvals…",
+   "empty": "Nothing waiting on you",
+   "emptyHint": "New approvals show up here, oldest first.",
+   "emptyFilter": "No approvals match this filter.",
+   "showAll": "Show all",
+   "countUnavailable": "Waiting count unavailable",
+   "incomplete": "Some approvals could not be loaded",
+   "readFailed": "Could not load approvals: {{error}}",
+   "staleView": "Could not refresh approvals. Showing the last loaded view: {{error}}",
+   "limit": "Showing the oldest {{shown}} of {{total}} cards in this filter.",
+   "hintUnresolved": "Could not find that approval in the selected projects.",
+   "kinds": {
+    "brief": "Brief to confirm",
+    "plan-gate": "Plan approval",
+    "release-gate": "Release gate",
+    "generic-gate": "Gate approval",
+    "ui-check": "UI check",
+    "escalation": "Escalation",
+    "decision": "Decision",
+    "route": "Route"
+   },
+   "cardAge": "waiting {{age}}",
+   "briefGoal": "Goal: {{goal}}",
+   "acceptance_one": "{{count}} acceptance criterion",
+   "acceptance_other": "{{count}} acceptance criteria",
+   "briefRoles": "roles {{roles}}",
+   "briefTasks_one": "{{count}} task",
+   "briefTasks_other": "{{count}} tasks",
+   "shot": "shot {{number}}",
+   "continuation": {
+    "ship": "Marks the item shipped",
+    "team": "Sends the item to {{target}}",
+    "command": "Continues to the command at {{target}}",
+    "end": "Continues to {{target}}, the end of the flow"
+   },
+   "actions": {
+    "confirm-brief": "Confirm and start",
+    "approve": "Approve",
+    "send-back": "Send back",
+    "retry": "Retry",
+    "take-over": "Take over",
+    "answer-yes": "Answer yes",
+    "answer-no": "Answer no",
+    "route": "Pick a route",
+    "released": "I released it",
+    "open": "Open",
+    "more": "More",
+    "cancel": "Cancel",
+    "destination": "Route destination",
+    "chooseDestination": "Choose a destination",
+    "note": "Send back note",
+    "noteHint": "Tell the team what needs to change.",
+    "takeOverConfirm": "Take over {{title}}? Conductor will stop its run and leave the worktree for you."
+   },
+   "refusals": {
+    "stale": "This approval card changed. Review it again.",
+    "gone": "This approval card is not waiting in the selected projects.",
+    "note-required": "A Send back note is required.",
+    "unsupported": "This action is not available for this card.",
+    "not-owner": "Owner verification is required.",
+    "final": "This approval action can no longer be undone.",
+    "grant-failed": "Orca could not verify the owner request.",
+    "host-failed": "Orca could not complete the request.",
+    "failed": "Could not complete the approval action."
+   },
+   "unknownOutcome": "The outcome is unknown. Check the current state before retrying.",
+   "openFailed": "Could not open the approval link: {{error}}",
+   "reportFailed": "Could not open the run report: {{error}}",
+   "briefResult": {
+    "saved": "Brief saved.",
+    "notSaved": "Brief not saved.",
+    "notified": "Lead notified.",
+    "notNotified": "Lead not notified.",
+    "started": "Run started.",
+    "notStarted": "Run not started."
+   },
+   "undo": {
+    "action": "Undo",
+    "hint": "You can undo this until the next block starts.",
+    "success": "Undone. The card is back in the queue."
+   },
+   "comingUp": {
+    "title": "Coming up",
+    "after": "Reaches you after {{stage}}",
+    "mayReachAfter": "May reach you after {{stage}}",
+    "reaches": "Reaches you",
+    "mayReach": "May reach you",
+    "progress": "{{team}} is at {{done}} of {{total}} tasks",
+    "more": "{{extra}} more not shown"
+   },
+   "takeOver": {
+    "worktree": "Worktree",
+    "cleanup": "Cleanup did not finish:",
+    "openEditor": "Open in editor",
+    "copyPath": "Copy path",
+    "copied": "Path copied.",
+    "openFailed": "Could not open the worktree: {{error}}",
+    "copyFailed": "Could not copy the path. Copy it from the notice."
+   },
+   "grant": {
+    "badge": "Terminal request",
+    "expires_one": "Expires in {{count}} second",
+    "expires_other": "Expires in {{count}} seconds",
+    "unrecognisedAction": "A terminal requests {{action}} for {{target}}",
+    "denyFailed": "Could not deny this terminal request."
+   }
+  },
   "sidebar": {
    "title": "Conductor Software Factory",
    "refresh": "Refresh",
@@ -719,13 +838,18 @@ export const STRINGS = {
      "grantBriefApproval": "approve the brief for",
      "undoApproval": "undo approval",
      "revokeApproval": "revoke approval",
+     "approveCard": "approve",
      "sendBackCard": "send back",
      "undoLast": "undo the last action for",
      "retryCard": "retry",
      "takeOverCard": "take over",
      "confirmBriefCard": "confirm the brief for",
      "answerDecision": "answer the decision for",
-     "routeCard": "route"
+     "routeCard": "route",
+     "resume": "resume",
+     "gateDecide": "decide the gate for",
+     "retry": "retry",
+     "reopen": "reopen"
     }
    },
    "lockedBadge": "locked",
