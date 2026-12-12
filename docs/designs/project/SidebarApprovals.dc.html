@@ -9,20 +9,102 @@
 <x-dc>
 <helmet>
 <style>
-body{margin:0;background:#0f1115}*{box-sizing:border-box}button,input{font:inherit;color:inherit}button{cursor:pointer}
+body{margin:0;background:#0f1115}*{box-sizing:border-box}button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+.approvals{--surface:#161a20;--border:#2a2f37;--muted:#9aa3ad;--c-brief:#a78bfa;--c-plans:#f5a524;--c-board:#34d399;--c-tasks:#60a5fa;--c-reports:#22d3ee;--c-split:#818cf8;--bad:#e5484d;display:grid;gap:8px;padding:12px 14px}
+.approvals h2,.approvals h3,.approvals p{margin:0}
+.approvals h2{font-size:15px}.approvals h3{font-size:13px}
+.stack{display:grid;gap:6px;min-width:0}.row{display:flex;align-items:center;gap:8px;min-width:0}.wrap{flex-wrap:wrap}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.card.old{border-color:color-mix(in srgb,var(--tone) 40%,var(--border));background:color-mix(in srgb,var(--tone) 6%,var(--surface))}
+.muted{color:var(--muted);font-size:12px}.tiny{color:var(--muted);font-size:11px}.grow{flex:1;min-width:0}.age{white-space:nowrap}
+.kind{font-weight:650;color:var(--tone)}.brief{--tone:var(--c-brief)}.plan{--tone:var(--c-plans)}.release{--tone:var(--c-board)}.escalation{--tone:var(--bad)}.decision{--tone:var(--c-reports)}.route{--tone:var(--c-split)}.ui{--tone:var(--c-tasks)}
+.tile{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;color:var(--tone);background:color-mix(in srgb,var(--tone) 18%,transparent)}
+.tile svg,.open svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn,.chip,.select{border:1px solid #2a2f37;border-radius:6px;background:#232831;padding:4px 8px;font-size:12px}.chip{border-radius:999px}.primary,.chip[aria-pressed=true]{background:#6d8cff;color:#0f1115;border-color:#6d8cff;font-weight:650}.btn:disabled{opacity:.55}
+.open{display:inline-flex;align-items:center;gap:4px}.badge{background:#332916;color:#f4c864;border-color:#554328;white-space:nowrap}
+.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.shots span{aspect-ratio:16/10;background:#232831;border-radius:6px;display:grid;place-items:center}
+.empty{padding:18px;text-align:center}.sample{margin-top:5px}
 </style>
 </helmet>
-<div style="width:480px;min-height:1100px;background:#0f1115;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#e6e6e6">
+<div style="width:480px;min-height:2000px;background:#0f1115;font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#e6e6e6">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="approval-brief" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8m-8 4h8"/></symbol>
+  <symbol id="approval-plan" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></symbol>
+  <symbol id="approval-release" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8m0-7c0 5 4 9 10 9"/></symbol>
+  <symbol id="approval-escalation" viewBox="0 0 24 24"><path d="m10.3 3.9-8.1 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.8-3.1l-8.1-14a2 2 0 0 0-3.4 0zM12 9v4m0 4h.01"/></symbol>
+  <symbol id="approval-decision" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01"/></symbol>
+  <symbol id="approval-route" viewBox="0 0 24 24"><path d="M16 3h5v5m0-5-7 7M3 21l8-8M16 21h5v-5m0 5-7-7"/></symbol>
+  <symbol id="approval-ui" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="approval-open" viewBox="0 0 24 24"><path d="M15 3h6v6m0-6-9 9m6 1v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+</svg>
 <!-- Shared header reference: DesignSystem.dc.html, Sidebar header. -->
-<header style="padding:10px 14px 0;border-bottom:1px solid #2a2f37">
+<header style="position:relative;padding:10px 14px 0;border-bottom:1px solid #2a2f37">
+<button type="button" class="btn badge" style="position:absolute;top:10px;right:50px">Terminal request</button>
 <div style="display:flex;align-items:center;gap:8px"><span style="width:26px;height:26px;border-radius:7px;display:grid;place-items:center;background:#232831;color:#e6e6e6"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><h1 style="margin:0;flex:1;font-size:15px;font-weight:650">Conductor Software Factory</h1><button type="button" aria-label="Refresh" style="width:28px;height:26px;border:0;background:transparent"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg></button></div>
 <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;color:#9aa3ad;font-size:11px"><span>web · main</span><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" style="margin:0">All projects</label></div>
-<nav style="display:flex;align-items:stretch;margin-top:8px" aria-label="Sidebar tabs"><div role="tablist" style="display:flex;flex:1;gap:2px"><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Overview</button><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Inbox</button><button role="tab" aria-selected="true" style="padding:8px 10px;border:0;border-bottom:2px solid #e6e6e6;background:transparent;font-weight:550">Approvals</button><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Runs <span style="font-size:11px;padding:1px 5px;border-radius:8px;background:#232831">3</span></button></div><button type="button" aria-label="More" style="width:28px;border:0;background:transparent;color:#9aa3ad">···</button></nav>
+<nav style="display:flex;align-items:stretch;margin-top:8px" aria-label="Sidebar tabs"><div role="tablist" style="display:flex;flex:1;gap:2px"><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Overview</button><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Inbox</button><button role="tab" aria-selected="true" style="padding:8px 10px;border:0;border-bottom:2px solid #e6e6e6;background:transparent;font-weight:550">Approvals <span class="badge" style="font-size:11px;padding:1px 5px;border-radius:8px">4</span></button><button role="tab" aria-selected="false" style="padding:8px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:#9aa3ad;font-weight:550">Runs <span style="font-size:11px;padding:1px 5px;border-radius:8px;background:#232831">3</span></button></div><button type="button" aria-label="More" style="width:28px;border:0;background:transparent;color:#9aa3ad">···</button></nav>
 </header>
-<main style="padding:36px 14px;text-align:center;color:#9aa3ad"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg><p style="margin:16px 0 0">Approvals is not available yet.</p></main>
+<main class="approvals">
+  <section class="card stack" aria-label="Terminal approval request">
+    <strong>A terminal requests Send back for Dark mode toggle</strong>
+    <p class="muted">Project project<br>Note: Recheck the board.</p>
+    <div class="row"><span class="grow">Code <code><span>•</span><span>•</span><span>•</span> <span>•</span><span>•</span><span>•</span></code></span><button type="button" class="btn">Deny</button></div>
+    <p class="tiny">Expires in 34 seconds</p>
+  </section>
+  <div class="card row" role="status"><div class="grow"><strong>Plan approved</strong><p class="tiny">You can undo this until the next block starts.</p></div><button type="button" class="btn">Undo</button></div>
+  <p class="tiny">Design sidebar example · UI checks appear in design fixtures only</p>
+  <h2 title="Waiting on you counts actionable briefs, plan, release and other gates, escalations, decisions and routes.">4 waiting · oldest 3 h ago</h2>
+  <div class="row wrap" role="group" aria-label="Filter approvals"><button type="button" class="chip" aria-pressed="true">All</button><button type="button" class="chip" aria-pressed="false">Plans</button><button type="button" class="chip" aria-pressed="false">UI</button><button type="button" class="chip" aria-pressed="false">Escalations</button></div>
+  <article class="card stack old escalation">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-escalation"/></svg></span><span class="grow tiny"><span class="kind">Escalation</span> · Development › QA</span><span class="tiny age">waiting 3 h</span></div>
+    <h3>#131 Export to CSV</h3><p class="muted">QA failed 3 rounds, the retry limit</p>
+    <div class="row wrap"><button type="button" class="btn primary grow">Retry</button><button type="button" class="btn">Take over</button><button type="button" class="btn open"><svg aria-hidden="true"><use href="#approval-open"/></svg>Open</button><button type="button" class="btn">More</button></div>
+  </article>
+  <article class="card stack old plan">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-plan"/></svg></span><span class="grow tiny"><span class="kind">Plan approval</span> · Development › Build</span><span class="tiny age">waiting 2 h</span></div>
+    <h3>#142 Dark mode toggle · T4</h3><p class="muted">api#7C20 plans a theme context, a toggle in Settings, and a CSS variable swap; touches 4 files.</p>
+    <code class="muted">docs/plans/approved-start.md</code><p class="tiny">Sends the item to Build</p>
+    <div class="row wrap"><button type="button" class="btn primary grow">Approve</button><button type="button" class="btn">Send back</button><button type="button" class="btn open"><svg aria-hidden="true"><use href="#approval-open"/></svg>Open</button></div>
+  </article>
+  <article class="card stack ui">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-ui"/></svg></span><span class="grow tiny"><span class="kind">UI check</span> · Development › UI check</span><span class="tiny age">waiting 3 min</span></div>
+    <h3>#138 Settings page layout</h3><p class="muted">The settings layout is ready for a UI check.</p>
+    <div class="shots tiny"><span>shot 1</span><span>shot 2</span><span>shot 3</span></div>
+    <div class="row wrap"><button type="button" class="btn primary grow">Approve</button><button type="button" class="btn">Send back</button><button type="button" class="btn open"><svg aria-hidden="true"><use href="#approval-open"/></svg>Open</button></div>
+  </article>
+  <article class="card stack brief">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-brief"/></svg></span><span class="grow tiny"><span class="kind">Brief to confirm</span> · ad-hoc run · web</span><span class="tiny age">waiting 30 s</span></div>
+    <h3>Keyboard shortcuts help</h3><p class="muted">Goal: A ? overlay that lists every shortcut. 2 acceptance criteria · roles ui, tester · 3 tasks.</p>
+    <div class="row wrap"><button type="button" class="btn primary grow">Confirm and start</button><button type="button" class="btn open"><svg aria-hidden="true"><use href="#approval-open"/></svg>Open</button></div>
+  </article>
+  <section class="stack" aria-label="Coming up example">
+    <div><button type="button" class="chip" aria-pressed="true">Coming up</button></div>
+    <div class="card stack"><strong>#36 · Rebrand Ensemble to Conductor</strong><p class="muted">Release gate</p><p class="muted">Reaches you after QA</p><p class="tiny">plan-build is at 4 of 11 tasks</p></div>
+  </section>
+  <h2 class="sample">Other worker fixture states</h2>
+  <article class="card stack release">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-release"/></svg></span><span class="grow tiny"><span class="kind">Release gate</span> · Development › Release gate</span><span class="tiny age">waiting 1 h</span></div>
+    <h3>#54 Export to PDF · Long approval title Long approval title Long approval title Long approval title Long approval title</h3><p class="muted">Marks the item shipped</p>
+    <div class="row wrap"><button type="button" class="btn primary grow">I released it</button><button type="button" class="btn">Send back</button></div>
+  </article>
+  <article class="card stack decision">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-decision"/></svg></span><span class="grow tiny"><span class="kind">Decision</span> · Support › Route</span><span class="tiny age">waiting 10 min</span></div>
+    <h3>#43 Keyboard focus disappears</h3><p class="muted">Which kind of bug is it?</p><p class="tiny">route</p>
+    <div class="row wrap"><button type="button" class="btn primary grow">Answer yes</button><button type="button" class="btn">Answer no</button></div>
+  </article>
+  <article class="card stack route">
+    <div class="row"><span class="tile"><svg aria-hidden="true"><use href="#approval-route"/></svg></span><span class="grow tiny"><span class="kind">Route</span> · Intake</span><span class="tiny age">waiting 5 min</span></div>
+    <h3>#44 Improve keyboard navigation</h3><p class="muted">No route matched this item.</p>
+    <label class="stack tiny">Route destination<select class="select"><option>Choose a destination</option><option>Development › Planning</option><option>Support › Triage</option></select></label>
+    <button type="button" class="btn primary" disabled>Pick a route</button>
+  </article>
+  <section class="card empty stack" aria-label="Empty example">
+    <h2>Nothing waiting on you</h2><p class="muted">New approvals show up here, oldest first.</p>
+  </section>
+</main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":1100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":480,"height":2000}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }
