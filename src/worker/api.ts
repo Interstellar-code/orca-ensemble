@@ -833,18 +833,17 @@ export function createApi(deps: ApiDeps) {
   }
 
   async function openWorktree({ workspaceId, path }: { workspaceId?: string; path: string }): Promise<{ ok: true } | { ok: false; error: string }> {
-    const id = workspaceId ?? (await adapter.listWorkspaces().catch(() => [])).find((row) => row.path === path)?.id;
-    if (!id) return { ok: false, error: "That checkout is not a workspace in Orca." };
     try {
-      await adapter.openFile(id, "README.md");
-      return { ok: true };
-    } catch {
+      const id = workspaceId ?? (await adapter.listWorkspaces()).find((row) => row.path === path)?.id;
+      if (!id) return { ok: false, error: "That checkout is not a workspace in Orca." };
       try {
+        await adapter.openFile(id, "README.md");
+      } catch {
         await adapter.openFile(id, "package.json");
-        return { ok: true };
-      } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 

@@ -534,15 +534,19 @@ describe("openWorktree", () => {
     { id: "ws-review", found: true, refused: ["README.md"], files: ["README.md", "package.json"], result: { ok: true } },
     { id: undefined, found: true, refused: [], files: ["README.md"], result: { ok: true } },
     { id: undefined, found: false, refused: [], files: [], result: { ok: false, error: "That checkout is not a workspace in Orca." } },
+    { id: undefined, found: false, refuseLookup: true, refused: [], files: [], result: { ok: false, error: "Host refused workspace lookup." } },
     { id: "ws-review", found: true, refused: ["README.md", "package.json"], files: ["README.md", "package.json"],
       result: { ok: false, error: "Host refused package.json." } },
-  ])("opens entry files $files with workspace $id (path found: $found)", async ({ id, found, refused, files, result }) => {
+  ])("opens entry files $files with workspace $id (path found: $found, lookup refused: $refuseLookup)", async ({ id, found, refuseLookup, refused, files, result }) => {
     const workspaces: WorkspaceRow[] = [
       { id: "ws-other", kind: "folder", name: "Other", project: "Other", projectId: "other", path: `${root}-other`, branch: null, hostId: "local" },
     ];
     if (found) workspaces.push({ id: "ws-review", kind: "folder", name: "Review", project: "Review", projectId: "review", path: root, branch: null, hostId: "local" });
     const call = vi.fn(async (method: string, input: unknown) => {
-      if (method === "workspace.list") return { workspaces };
+      if (method === "workspace.list") {
+        if (refuseLookup) throw new Error("Host refused workspace lookup.");
+        return { workspaces };
+      }
       if (method !== "editor.open") throw new Error(`Unexpected host operation: ${method}`);
       const { path } = input as { path: string };
       if (refused.some((file) => file === path)) throw new Error(`Host refused ${path}.`);
